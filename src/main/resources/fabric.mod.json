@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "universaloptimize",
+  "version": "${version}",
+  "name": "Universal Optimize",
+  "description": "Bộ tối ưu hiệu năng tổng quát cho Fabric 1.18.2: giảm tick rác, cấp phát bộ nhớ dư thừa, gói tin trùng lặp, kèm LoD renderer và bộ ổn định FPS cho render distance cao.",
+  "authors": [
+    "LuonarixMC"
+  ],
+  "license": "All Rights Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.luonarix.universaloptimize.UniversalOptimize"
+    ],
+    "modmenu": [
+      "dev.luonarix.universaloptimize.compat.ModMenuIntegration"
+    ],
+    "client": [
+      "dev.luonarix.universaloptimize.UniversalOptimizeClient"
+    ]
+  },
+  "mixins": [
+    "universaloptimize.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.14.0",
+    "fabric": "*",
+    "cloth-config": ">=6.5.0",
+    "minecraft": "1.18.2",
+    "java": ">=17"
+  },
+  "suggests": {
+    "modmenu": "*",
+    "lithium": "*",
+    "sodium": "*",
+    "starlight": "*",
+    "ferritecore": "*"
+  }
+}

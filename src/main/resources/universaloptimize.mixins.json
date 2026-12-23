@@ -1,0 +1,39 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.luonarix.universaloptimize.mixin",
+  "plugin": "dev.luonarix.universaloptimize.mixin.UniversalOptimizeMixinPlugin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "universaloptimize.refmap.json",
+  "mixins": [
+    "HopperBlockEntityMixin",
+    "CampfireBlockEntityMixin",
+    "BellBlockEntityMixin",
+    "BellBlockEntityAccessor",
+    "CampfireBlockEntityAccessor",
+    "HopperBlockEntityAccessor",
+    "ServerGamePacketListenerImplMixin",
+    "AbstractFurnaceBlockEntityMixin",
+    "BrewingStandBlockEntityMixin",
+    "MinecraftServerMixin",
+    "AbstractFurnaceBlockEntityAccessor",
+    "BrewingStandBlockEntityAccessor",
+    "ItemEntityMixin",
+    "ExperienceOrbMixin"
+  ],
+  "client": [
+    "BlockEntityRenderDispatcherMixin",
+    "EntityRenderDispatcherMixin",
+    "EntityRendererMixin",
+    "LevelRendererMixin",
+    "SignRendererMixin",
+    "ItemEntityRendererMixin",
+    "ItemRendererMixin",
+    "HumanoidArmorLayerMixin",
+    "RenderChunkInfoAccessorMixin",
+    "SodiumRenderSectionManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
