@@ -88,21 +88,33 @@ public final class OptimizeConfig {
     /** Bán kính quét mưa/tuyết khi fastWeather bật (1-10). */
     public static volatile int fastWeatherRadius = 3;
 
-    // --- LoD renderer ---
-    /** Bật renderer LoD cho các chunk ở xa: thay chunk đầy đủ bằng bề mặt heightmap gộp ô. */
+    // --- LoD renderer (multi-level terrain mesh, Distant Horizons style) ---
+    /** Bật renderer LoD đa mức cho terrain xa (mesh gộp ô, có vách nối và texture block). */
     public static volatile boolean lodRenderer = true;
     /** Bán kính chunk còn render đầy đủ; ngoài bán kính này dùng LoD (2-32). */
     public static volatile int lodStartChunkDistance = 5;
-    /** Bán kính chunk tối đa cho LoD; 0 = theo render distance của game (0-64). */
-    public static volatile int lodMaxChunkDistance = 0;
-    /** Số ô chia mỗi cạnh chunk cho LoD (1-8). 1 = 1 quad/chunk, 2 = 2x2, 4 = 4x4. */
-    public static volatile int lodResolution = 2;
-    /** Chu kỳ làm mới dữ liệu LoD (giây); 0 = chỉ dựng một lần khi vào vùng. */
+    /** Bán kính chunk tối đa cho LoD; 0 = theo render distance của game (0-128). */
+    public static volatile int lodMaxChunkDistance = 24;
+    /** Kích thước ô LoD gần nhất tính bằng block (1, 2 hoặc 4). */
+    public static volatile int lodNearCellSize = 2;
+    /** Tự động thô hoá ô LoD theo khoảng cách (2 -> 4 -> 8 -> 16 block). */
+    public static volatile boolean lodAdaptiveDetail = true;
+    /** Số chunk mỗi dải khoảng cách trước khi tăng gấp đôi kích thước ô LoD (2-16). */
+    public static volatile int lodLevelWidthChunks = 4;
+    /** Kích thước ô LoD thô nhất tính bằng block (4, 8 hoặc 16). */
+    public static volatile int lodMaxCellSize = 16;
+    /** Vẽ vách đứng nối các ô LoD lệch độ cao để terrain liền mạch, không hở. */
+    public static volatile boolean lodVerticalWalls = true;
+    /** Dùng texture block từ atlas cho mặt trên/vách LoD (tắt để chỉ dùng màu phẳng, nhẹ hơn). */
+    public static volatile boolean lodBlockTextures = true;
+    /** Hoà LoD vào màu sương mờ theo khoảng cách thay vì cắt ngang đường chân trời. */
+    public static volatile boolean lodFogBlend = true;
+    /** Đọc dữ liệu chunk đã khám phá từ file vùng (region) của thế giới đơn để mở rộng LoD ngoài render distance. */
+    public static volatile boolean lodLoadWorldCache = true;
+    /** Chu kỳ làm mới dữ liệu LoD của chunk đang tải (giây); 0 = chỉ dựng một lần khi vào vùng. */
     public static volatile int lodRefreshSeconds = 8;
-    /** Số chunk LoD tối đa được dựng lại mỗi frame (1-32). */
+    /** Số lượt dựng dữ liệu/mesh LoD tối đa mỗi frame (1-16). */
     public static volatile int lodMaxBuildsPerFrame = 4;
-    /** Làm mờ dần màu LoD theo khoảng cách tới mép render distance. */
-    public static volatile boolean lodDistanceFade = true;
     /** Cho phép LoD chạy cả ở Nether/End (mặc định chỉ Overworld). */
     public static volatile boolean lodOtherDimensions = false;
 
@@ -195,10 +207,16 @@ public final class OptimizeConfig {
         data.lodRenderer = lodRenderer;
         data.lodStartChunkDistance = lodStartChunkDistance;
         data.lodMaxChunkDistance = lodMaxChunkDistance;
-        data.lodResolution = lodResolution;
+        data.lodNearCellSize = lodNearCellSize;
+        data.lodAdaptiveDetail = lodAdaptiveDetail;
+        data.lodLevelWidthChunks = lodLevelWidthChunks;
+        data.lodMaxCellSize = lodMaxCellSize;
+        data.lodVerticalWalls = lodVerticalWalls;
+        data.lodBlockTextures = lodBlockTextures;
+        data.lodFogBlend = lodFogBlend;
+        data.lodLoadWorldCache = lodLoadWorldCache;
         data.lodRefreshSeconds = lodRefreshSeconds;
         data.lodMaxBuildsPerFrame = lodMaxBuildsPerFrame;
-        data.lodDistanceFade = lodDistanceFade;
         data.lodOtherDimensions = lodOtherDimensions;
         data.fpsStabilizer = fpsStabilizer;
         data.fpsStabilizerTarget = fpsStabilizerTarget;
@@ -270,11 +288,17 @@ public final class OptimizeConfig {
         fastWeatherRadius = 3;
         lodRenderer = true;
         lodStartChunkDistance = 5;
-        lodMaxChunkDistance = 0;
-        lodResolution = 2;
+        lodMaxChunkDistance = 24;
+        lodNearCellSize = 2;
+        lodAdaptiveDetail = true;
+        lodLevelWidthChunks = 4;
+        lodMaxCellSize = 16;
+        lodVerticalWalls = true;
+        lodBlockTextures = true;
+        lodFogBlend = true;
+        lodLoadWorldCache = true;
         lodRefreshSeconds = 8;
         lodMaxBuildsPerFrame = 4;
-        lodDistanceFade = true;
         lodOtherDimensions = false;
         fpsStabilizer = true;
         fpsStabilizerTarget = 55;
@@ -286,7 +310,10 @@ public final class OptimizeConfig {
     private static void applyAggressive() {
         applyBalanced();
         lodStartChunkDistance = 4;
-        lodResolution = 1;
+        lodMaxChunkDistance = 16;
+        lodNearCellSize = 4;
+        lodLevelWidthChunks = 3;
+        lodBlockTextures = true;
         lodMaxBuildsPerFrame = 3;
         lodRefreshSeconds = 10;
         fpsStabilizerTarget = 50;
@@ -328,7 +355,11 @@ public final class OptimizeConfig {
         fastWeatherRadius = 1;
         idleEntityThrottleInterval = 5;
         lodStartChunkDistance = 3;
-        lodResolution = 1;
+        lodMaxChunkDistance = 12;
+        lodNearCellSize = 4;
+        lodLevelWidthChunks = 3;
+        lodMaxCellSize = 16;
+        lodBlockTextures = false;
         lodMaxBuildsPerFrame = 2;
         lodRefreshSeconds = 12;
         fpsStabilizerTarget = 45;
@@ -367,10 +398,16 @@ public final class OptimizeConfig {
             + ", lodRenderer=" + lodRenderer
             + ", lodStartChunkDistance=" + lodStartChunkDistance
             + ", lodMaxChunkDistance=" + lodMaxChunkDistance
-            + ", lodResolution=" + lodResolution
+            + ", lodNearCellSize=" + lodNearCellSize
+            + ", lodAdaptiveDetail=" + lodAdaptiveDetail
+            + ", lodLevelWidthChunks=" + lodLevelWidthChunks
+            + ", lodMaxCellSize=" + lodMaxCellSize
+            + ", lodVerticalWalls=" + lodVerticalWalls
+            + ", lodBlockTextures=" + lodBlockTextures
+            + ", lodFogBlend=" + lodFogBlend
+            + ", lodLoadWorldCache=" + lodLoadWorldCache
             + ", lodRefreshSeconds=" + lodRefreshSeconds
             + ", lodMaxBuildsPerFrame=" + lodMaxBuildsPerFrame
-            + ", lodDistanceFade=" + lodDistanceFade
             + ", lodOtherDimensions=" + lodOtherDimensions
             + ", fpsStabilizer=" + fpsStabilizer
             + ", fpsStabilizerTarget=" + fpsStabilizerTarget
@@ -411,10 +448,16 @@ public final class OptimizeConfig {
             "lodRenderer",
             "lodStartChunkDistance",
             "lodMaxChunkDistance",
-            "lodResolution",
+            "lodNearCellSize",
+            "lodAdaptiveDetail",
+            "lodLevelWidthChunks",
+            "lodMaxCellSize",
+            "lodVerticalWalls",
+            "lodBlockTextures",
+            "lodFogBlend",
+            "lodLoadWorldCache",
             "lodRefreshSeconds",
             "lodMaxBuildsPerFrame",
-            "lodDistanceFade",
             "lodOtherDimensions",
             "fpsStabilizer",
             "fpsStabilizerTarget",
@@ -461,11 +504,17 @@ public final class OptimizeConfig {
                 case "fastWeatherRadius" -> fastWeatherRadius = clamp(Integer.parseInt(value), 1, 10);
                 case "lodRenderer" -> lodRenderer = parseBoolean(value);
                 case "lodStartChunkDistance" -> lodStartChunkDistance = clamp(Integer.parseInt(value), 2, 32);
-                case "lodMaxChunkDistance" -> lodMaxChunkDistance = clamp(Integer.parseInt(value), 0, 64);
-                case "lodResolution" -> lodResolution = clamp(Integer.parseInt(value), 1, 8);
+                case "lodMaxChunkDistance" -> lodMaxChunkDistance = clamp(Integer.parseInt(value), 0, 128);
+                case "lodNearCellSize" -> lodNearCellSize = sanitizeNearCellSize(Integer.parseInt(value));
+                case "lodAdaptiveDetail" -> lodAdaptiveDetail = parseBoolean(value);
+                case "lodLevelWidthChunks" -> lodLevelWidthChunks = clamp(Integer.parseInt(value), 2, 16);
+                case "lodMaxCellSize" -> lodMaxCellSize = sanitizeMaxCellSize(Integer.parseInt(value));
+                case "lodVerticalWalls" -> lodVerticalWalls = parseBoolean(value);
+                case "lodBlockTextures" -> lodBlockTextures = parseBoolean(value);
+                case "lodFogBlend" -> lodFogBlend = parseBoolean(value);
+                case "lodLoadWorldCache" -> lodLoadWorldCache = parseBoolean(value);
                 case "lodRefreshSeconds" -> lodRefreshSeconds = clamp(Integer.parseInt(value), 0, 60);
-                case "lodMaxBuildsPerFrame" -> lodMaxBuildsPerFrame = clamp(Integer.parseInt(value), 1, 32);
-                case "lodDistanceFade" -> lodDistanceFade = parseBoolean(value);
+                case "lodMaxBuildsPerFrame" -> lodMaxBuildsPerFrame = clamp(Integer.parseInt(value), 1, 16);
                 case "lodOtherDimensions" -> lodOtherDimensions = parseBoolean(value);
                 case "fpsStabilizer" -> fpsStabilizer = parseBoolean(value);
                 case "fpsStabilizerTarget" -> fpsStabilizerTarget = clamp(Integer.parseInt(value), 20, 240);
@@ -485,6 +534,20 @@ public final class OptimizeConfig {
 
     private static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
+    }
+
+    public static int sanitizeNearCellSize(int value) {
+        if (value <= 1) {
+            return 1;
+        }
+        return value <= 2 ? 2 : 4;
+    }
+
+    public static int sanitizeMaxCellSize(int value) {
+        if (value <= 4) {
+            return 4;
+        }
+        return value <= 8 ? 8 : 16;
     }
 
     private static boolean parseBoolean(String value) {
@@ -528,11 +591,17 @@ public final class OptimizeConfig {
         fastWeatherRadius = clamp(data.fastWeatherRadius, 1, 10);
         lodRenderer = data.lodRenderer;
         lodStartChunkDistance = clamp(data.lodStartChunkDistance, 2, 32);
-        lodMaxChunkDistance = clamp(data.lodMaxChunkDistance, 0, 64);
-        lodResolution = clamp(data.lodResolution, 1, 8);
+        lodMaxChunkDistance = clamp(data.lodMaxChunkDistance, 0, 128);
+        lodNearCellSize = sanitizeNearCellSize(data.lodNearCellSize);
+        lodAdaptiveDetail = data.lodAdaptiveDetail;
+        lodLevelWidthChunks = clamp(data.lodLevelWidthChunks, 2, 16);
+        lodMaxCellSize = sanitizeMaxCellSize(data.lodMaxCellSize);
+        lodVerticalWalls = data.lodVerticalWalls;
+        lodBlockTextures = data.lodBlockTextures;
+        lodFogBlend = data.lodFogBlend;
+        lodLoadWorldCache = data.lodLoadWorldCache;
         lodRefreshSeconds = clamp(data.lodRefreshSeconds, 0, 60);
-        lodMaxBuildsPerFrame = clamp(data.lodMaxBuildsPerFrame, 1, 32);
-        lodDistanceFade = data.lodDistanceFade;
+        lodMaxBuildsPerFrame = clamp(data.lodMaxBuildsPerFrame, 1, 16);
         lodOtherDimensions = data.lodOtherDimensions;
         fpsStabilizer = data.fpsStabilizer;
         fpsStabilizerTarget = clamp(data.fpsStabilizerTarget, 20, 240);
@@ -571,11 +640,17 @@ public final class OptimizeConfig {
         private int fastWeatherRadius = 3;
         private boolean lodRenderer = true;
         private int lodStartChunkDistance = 5;
-        private int lodMaxChunkDistance = 0;
-        private int lodResolution = 2;
+        private int lodMaxChunkDistance = 24;
+        private int lodNearCellSize = 2;
+        private boolean lodAdaptiveDetail = true;
+        private int lodLevelWidthChunks = 4;
+        private int lodMaxCellSize = 16;
+        private boolean lodVerticalWalls = true;
+        private boolean lodBlockTextures = true;
+        private boolean lodFogBlend = true;
+        private boolean lodLoadWorldCache = true;
         private int lodRefreshSeconds = 8;
         private int lodMaxBuildsPerFrame = 4;
-        private boolean lodDistanceFade = true;
         private boolean lodOtherDimensions = false;
         private boolean fpsStabilizer = true;
         private int fpsStabilizerTarget = 55;

@@ -62,9 +62,19 @@ public final class F3StatusOverlay {
                 + " cap=" + OptimizeConfig.maxParticlesPerTick + "t",
             "LoD=" + onOff(OptimizeConfig.lodRenderer)
                 + " start=" + OptimizeConfig.effectiveLodStartChunks() + "/" + OptimizeConfig.lodStartChunkDistance
-                + " res=" + OptimizeConfig.lodResolution
                 + " far=" + (OptimizeConfig.lodMaxChunkDistance == 0 ? "RD" : OptimizeConfig.lodMaxChunkDistance)
-                + " drawn=" + LodTerrainRenderer.lastRenderedChunks + "c/" + LodTerrainRenderer.lastRenderedCells + "q",
+                + (OptimizeConfig.lodMaxChunkDistance == 0 ? "" : " (drawn " + LodTerrainRenderer.activeRadiusChunks + ")")
+                + " cells=" + OptimizeConfig.lodNearCellSize + "-" + OptimizeConfig.lodMaxCellSize
+                + " walls=" + onOff(OptimizeConfig.lodVerticalWalls)
+                + " tex=" + onOff(OptimizeConfig.lodBlockTextures)
+                + " fog=" + onOff(OptimizeConfig.lodFogBlend),
+            "LoD mesh: regions=" + LodTerrainRenderer.lastRenderedRegions
+                + " quads=" + LodTerrainRenderer.lastRenderedQuads
+                + " data=" + LodTerrainRenderer.cachedChunkCount() + "c"
+                + " built=" + OptimizeStats.lodRegionsBuilt.sum()
+                + " disk=" + onOff(OptimizeConfig.lodLoadWorldCache)
+                + " fileChunks=" + OptimizeStats.lodChunksFromDisk.sum()
+                + " queue=" + LodTerrainRenderer.pendingDiskRequests,
             "FPS stab=" + onOff(OptimizeConfig.fpsStabilizer)
                 + " target=" + OptimizeConfig.fpsStabilizerTarget
                 + " scale=" + Math.round(OptimizeConfig.runtimeDistanceScale * 100.0F) + "%"

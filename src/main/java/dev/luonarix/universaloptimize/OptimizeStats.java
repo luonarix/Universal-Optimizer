@@ -16,6 +16,8 @@ public final class OptimizeStats {
     public static final LongAdder emptyPacketsDropped = new LongAdder();
     public static final LongAdder duplicatePacketsDropped = new LongAdder();
     public static final LongAdder lodSectionsHidden = new LongAdder();
+    public static final LongAdder lodRegionsBuilt = new LongAdder();
+    public static final LongAdder lodChunksFromDisk = new LongAdder();
     public static final LongAdder fpsStabilizerReductions = new LongAdder();
 
     private OptimizeStats() {
@@ -32,6 +34,8 @@ public final class OptimizeStats {
         emptyPacketsDropped.reset();
         duplicatePacketsDropped.reset();
         lodSectionsHidden.reset();
+        lodRegionsBuilt.reset();
+        lodChunksFromDisk.reset();
         fpsStabilizerReductions.reset();
     }
 
@@ -46,6 +50,8 @@ public final class OptimizeStats {
             + ", emptyPacketsDropped=" + emptyPacketsDropped.sum()
             + ", duplicatePacketsDropped=" + duplicatePacketsDropped.sum()
             + ", lodSectionsHidden=" + lodSectionsHidden.sum()
+            + ", lodRegionsBuilt=" + lodRegionsBuilt.sum()
+            + ", lodChunksFromDisk=" + lodChunksFromDisk.sum()
             + ", fpsStabilizerReductions=" + fpsStabilizerReductions.sum();
     }
 }

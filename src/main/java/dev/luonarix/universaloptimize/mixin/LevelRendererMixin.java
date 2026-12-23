@@ -162,7 +162,12 @@ public abstract class LevelRendererMixin {
         CallbackInfo ci
     ) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (!LodTerrainRenderer.isActive(minecraft.level) || this.renderChunksInFrustum == null) {
+        if (!LodTerrainRenderer.isActive(minecraft.level)) {
+            LodTerrainRenderer.setFrustum(null);
+            return;
+        }
+        LodTerrainRenderer.setFrustum(frustum);
+        if (this.renderChunksInFrustum == null) {
             return;
         }
         Vec3 cameraPos = camera.getPosition();

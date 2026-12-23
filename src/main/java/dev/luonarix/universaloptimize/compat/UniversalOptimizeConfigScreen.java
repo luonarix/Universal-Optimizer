@@ -368,9 +368,9 @@ public final class UniversalOptimizeConfigScreen {
                 new TranslatableComponent("universaloptimize.config.lodMaxChunkDistance"),
                 OptimizeConfig.lodMaxChunkDistance,
                 0,
-                64
+                128
             )
-            .setDefaultValue(0)
+            .setDefaultValue(24)
             .setTooltip(new TranslatableComponent("universaloptimize.config.lodMaxChunkDistance.tooltip"))
             .setTextGetter(value -> value == 0
                 ? new TranslatableComponent("universaloptimize.config.lodMaxChunkDistance.follow")
@@ -379,15 +379,84 @@ public final class UniversalOptimizeConfigScreen {
             .build());
 
         lod.addEntry(entries.startIntSlider(
-                new TranslatableComponent("universaloptimize.config.lodResolution"),
-                OptimizeConfig.lodResolution,
+                new TranslatableComponent("universaloptimize.config.lodNearCellSize"),
+                OptimizeConfig.lodNearCellSize,
                 1,
-                8
+                4
             )
             .setDefaultValue(2)
-            .setTooltip(new TranslatableComponent("universaloptimize.config.lodResolution.tooltip"))
-            .setTextGetter(value -> new TextComponent(value + "x" + value + " / chunk"))
-            .setSaveConsumer(value -> OptimizeConfig.lodResolution = value)
+            .setTooltip(new TranslatableComponent("universaloptimize.config.lodNearCellSize.tooltip"))
+            .setTextGetter(value -> new TextComponent(OptimizeConfig.sanitizeNearCellSize(value) + " block"))
+            .setSaveConsumer(value -> OptimizeConfig.lodNearCellSize = OptimizeConfig.sanitizeNearCellSize(value))
+            .build());
+
+        lod.addEntry(entries.startBooleanToggle(
+                new TranslatableComponent("universaloptimize.config.lodAdaptiveDetail"),
+                OptimizeConfig.lodAdaptiveDetail
+            )
+            .setDefaultValue(true)
+            .setTooltip(new TranslatableComponent("universaloptimize.config.lodAdaptiveDetail.tooltip"))
+            .setSaveConsumer(value -> OptimizeConfig.lodAdaptiveDetail = value)
+            .build());
+
+        lod.addEntry(entries.startIntSlider(
+                new TranslatableComponent("universaloptimize.config.lodLevelWidthChunks"),
+                OptimizeConfig.lodLevelWidthChunks,
+                2,
+                16
+            )
+            .setDefaultValue(4)
+            .setTooltip(new TranslatableComponent("universaloptimize.config.lodLevelWidthChunks.tooltip"))
+            .setTextGetter(value -> new TextComponent(value + " chunk"))
+            .setSaveConsumer(value -> OptimizeConfig.lodLevelWidthChunks = value)
+            .build());
+
+        lod.addEntry(entries.startIntSlider(
+                new TranslatableComponent("universaloptimize.config.lodMaxCellSize"),
+                OptimizeConfig.lodMaxCellSize,
+                4,
+                16
+            )
+            .setDefaultValue(16)
+            .setTooltip(new TranslatableComponent("universaloptimize.config.lodMaxCellSize.tooltip"))
+            .setTextGetter(value -> new TextComponent(OptimizeConfig.sanitizeMaxCellSize(value) + " block"))
+            .setSaveConsumer(value -> OptimizeConfig.lodMaxCellSize = OptimizeConfig.sanitizeMaxCellSize(value))
+            .build());
+
+        lod.addEntry(entries.startBooleanToggle(
+                new TranslatableComponent("universaloptimize.config.lodVerticalWalls"),
+                OptimizeConfig.lodVerticalWalls
+            )
+            .setDefaultValue(true)
+            .setTooltip(new TranslatableComponent("universaloptimize.config.lodVerticalWalls.tooltip"))
+            .setSaveConsumer(value -> OptimizeConfig.lodVerticalWalls = value)
+            .build());
+
+        lod.addEntry(entries.startBooleanToggle(
+                new TranslatableComponent("universaloptimize.config.lodBlockTextures"),
+                OptimizeConfig.lodBlockTextures
+            )
+            .setDefaultValue(true)
+            .setTooltip(new TranslatableComponent("universaloptimize.config.lodBlockTextures.tooltip"))
+            .setSaveConsumer(value -> OptimizeConfig.lodBlockTextures = value)
+            .build());
+
+        lod.addEntry(entries.startBooleanToggle(
+                new TranslatableComponent("universaloptimize.config.lodFogBlend"),
+                OptimizeConfig.lodFogBlend
+            )
+            .setDefaultValue(true)
+            .setTooltip(new TranslatableComponent("universaloptimize.config.lodFogBlend.tooltip"))
+            .setSaveConsumer(value -> OptimizeConfig.lodFogBlend = value)
+            .build());
+
+        lod.addEntry(entries.startBooleanToggle(
+                new TranslatableComponent("universaloptimize.config.lodLoadWorldCache"),
+                OptimizeConfig.lodLoadWorldCache
+            )
+            .setDefaultValue(true)
+            .setTooltip(new TranslatableComponent("universaloptimize.config.lodLoadWorldCache.tooltip"))
+            .setSaveConsumer(value -> OptimizeConfig.lodLoadWorldCache = value)
             .build());
 
         lod.addEntry(entries.startIntSlider(
@@ -408,21 +477,12 @@ public final class UniversalOptimizeConfigScreen {
                 new TranslatableComponent("universaloptimize.config.lodMaxBuildsPerFrame"),
                 OptimizeConfig.lodMaxBuildsPerFrame,
                 1,
-                32
+                16
             )
             .setDefaultValue(4)
             .setTooltip(new TranslatableComponent("universaloptimize.config.lodMaxBuildsPerFrame.tooltip"))
-            .setTextGetter(value -> new TextComponent(value + " chunk/frame"))
+            .setTextGetter(value -> new TextComponent(value + " / frame"))
             .setSaveConsumer(value -> OptimizeConfig.lodMaxBuildsPerFrame = value)
-            .build());
-
-        lod.addEntry(entries.startBooleanToggle(
-                new TranslatableComponent("universaloptimize.config.lodDistanceFade"),
-                OptimizeConfig.lodDistanceFade
-            )
-            .setDefaultValue(true)
-            .setTooltip(new TranslatableComponent("universaloptimize.config.lodDistanceFade.tooltip"))
-            .setSaveConsumer(value -> OptimizeConfig.lodDistanceFade = value)
             .build());
 
         lod.addEntry(entries.startBooleanToggle(
