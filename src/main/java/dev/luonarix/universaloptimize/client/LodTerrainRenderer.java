@@ -79,6 +79,8 @@ public final class LodTerrainRenderer {
     private static Frustum frustum;
     private static volatile int activeCameraChunkX;
     private static volatile int activeCameraChunkZ;
+    private static int dirtyCameraChunkX = Integer.MIN_VALUE;
+    private static int dirtyCameraChunkZ = Integer.MIN_VALUE;
 
     // Con trỏ quét file vùng theo vòng gần -> xa để terrain gần hiện trước và không quét lại toàn bộ mỗi frame.
     private static int scanGeneration = -1;
@@ -124,6 +126,8 @@ public final class LodTerrainRenderer {
         frustum = null;
         activeCameraChunkX = 0;
         activeCameraChunkZ = 0;
+        dirtyCameraChunkX = Integer.MIN_VALUE;
+        dirtyCameraChunkZ = Integer.MIN_VALUE;
         scanGeneration = -1;
         scanRing = 0;
         scanPos = 0;
@@ -174,7 +178,14 @@ public final class LodTerrainRenderer {
     /** Kiểm tra theo toạ độ chunk (dùng cho cả vanilla và Sodium). */
     public static boolean shouldHideChunkColumn(int chunkX, int chunkZ, int cameraChunkX, int cameraChunkZ) {
         int near = OptimizeConfig.effectiveLodStartChunks();
-        return Math.max(Math.abs(chunkX - cameraChunkX), Math.abs(chunkZ - cameraChunkZ)) > near;
+        if (Math.max(Math.abs(chunkX - cameraChunkX), Math.abs(chunkZ - cameraChunkZ)) <= near) {
+            return false;
+        }
+        // Chỉ ẩn chunk vanilla khi vùng LoD tương ứng đã dựng xong và không còn dirty,
+        // để người chơi không thấy khoảng trống trong lúc dữ liệu LoD còn đang tải.
+        long regionKey = ChunkPos.asLong(chunkX >> 2, chunkZ >> 2);
+        LodRegion region = REGIONS.get(regionKey);
+        return region != null && region.hasGeometry() && !DIRTY_REGIONS.contains(regionKey);
     }
 
     static int chunkDistance(int chunkX, int chunkZ) {
@@ -228,7 +239,7 @@ public final class LodTerrainRenderer {
         }
 
         int maxBuilds = Math.max(1, Math.min(16, OptimizeConfig.lodMaxBuildsPerFrame));
-        int maxRegionBuilds = Math.max(1, maxBuilds / 2);
+        int maxRegionBuilds = Math.max(1, maxBuilds);
         int refreshSeconds = Math.max(0, Math.min(60, OptimizeConfig.lodRefreshSeconds));
         long refreshMs = refreshSeconds * 1000L;
 
@@ -249,6 +260,18 @@ public final class LodTerrainRenderer {
         if (fingerprint != lastFingerprint) {
             lastFingerprint = fingerprint;
             DIRTY_REGIONS.addAll(REGIONS.keySet());
+        }
+        if (cameraChunkX != dirtyCameraChunkX || cameraChunkZ != dirtyCameraChunkZ) {
+            boolean hadCamera = dirtyCameraChunkX != Integer.MIN_VALUE;
+            dirtyCameraChunkX = cameraChunkX;
+            dirtyCameraChunkZ = cameraChunkZ;
+            if (hadCamera) {
+                for (LodRegion region : REGIONS.values()) {
+                    if (regionChunkDistance(region.regionX, region.regionZ, cameraChunkX, cameraChunkZ) <= near + 5) {
+                        DIRTY_REGIONS.add(ChunkPos.asLong(region.regionX, region.regionZ));
+                    }
+                }
+            }
         }
 
         // 1. Dựng dữ liệu cột cho chunk đang tải, ưu tiên gần trước, giới hạn mỗi frame.
@@ -292,7 +315,9 @@ public final class LodTerrainRenderer {
             }
 
             // 3. Yêu cầu đọc nền các chunk ngoài render distance theo vòng gần -> xa.
-            int minDiskRing = Math.max(near + 1, loadedScanRadius + 1);
+            // Quét file vùng từ ngay ngoài bán kính gần để lấp kín cả các vòng chunk
+            // nằm giữa render distance của game và vùng đọc từ đĩa.
+            int minDiskRing = near + 1;
             if (scanGeneration != worldCacheGeneration
                 || scanCameraChunkX != cameraChunkX
                 || scanCameraChunkZ != cameraChunkZ
@@ -543,6 +568,10 @@ public final class LodTerrainRenderer {
             return false;
         }
         LodChunkData built = buildFromLoadedChunk(level, minecraft, chunk, chunkX, chunkZ, nowMs);
+        if (existing != null && existing.fromLoadedChunk && existing.sameContent(built)) {
+            existing.lastBuiltMs = nowMs;
+            return false;
+        }
         CHUNK_DATA.put(key, built);
         markDirtyForChunk(chunkX, chunkZ);
         return true;
@@ -569,6 +598,14 @@ public final class LodTerrainRenderer {
         int centerDistance = Math.max(Math.abs(centerChunkX - cameraChunkX), Math.abs(centerChunkZ - cameraChunkZ));
         int cellSize = LodRegion.cellSizeForDistance(centerDistance, near);
         int regionFingerprint = LodRegion.configFingerprint(cellSize, near, radius, textures, walls);
+        if (regionMaxChunkDistance(regionX, regionZ, cameraChunkX, cameraChunkZ) <= near) {
+            DIRTY_REGIONS.remove(key);
+            LodRegion removed = REGIONS.remove(key);
+            if (removed != null) {
+                closeRegion(removed);
+            }
+            return false;
+        }
         LodRegion existing = REGIONS.get(key);
         boolean dirty = DIRTY_REGIONS.contains(key);
         if (existing != null && !dirty && existing.builtFingerprint == regionFingerprint) {
@@ -832,6 +869,16 @@ public final class LodTerrainRenderer {
         if (DIRTY_REGIONS.size() > 256) {
             DIRTY_REGIONS.retainAll(REGIONS.keySet());
         }
+    }
+
+    private static int regionMaxChunkDistance(int regionX, int regionZ, int cameraChunkX, int cameraChunkZ) {
+        int minX = regionX * LodRegion.REGION_CHUNKS;
+        int maxX = minX + LodRegion.REGION_CHUNKS - 1;
+        int minZ = regionZ * LodRegion.REGION_CHUNKS;
+        int maxZ = minZ + LodRegion.REGION_CHUNKS - 1;
+        int dx = Math.max(Math.abs(cameraChunkX - minX), Math.abs(cameraChunkX - maxX));
+        int dz = Math.max(Math.abs(cameraChunkZ - minZ), Math.abs(cameraChunkZ - maxZ));
+        return Math.max(dx, dz);
     }
 
     private static int regionChunkDistance(int regionX, int regionZ, int cameraChunkX, int cameraChunkZ) {

@@ -49,4 +49,19 @@ final class LodChunkData {
             flags[index] = (byte) (flags[index] & ~1);
         }
     }
+
+    /** So sánh nội dung bề mặt để bỏ qua các lần làm mới chunk không có thay đổi. */
+    boolean sameContent(LodChunkData other) {
+        if (other == null || other.chunkX != chunkX || other.chunkZ != chunkZ) {
+            return false;
+        }
+        return Arrays.equals(height, other.height)
+            && Arrays.equals(topColor, other.topColor)
+            && Arrays.equals(sideColor, other.sideColor)
+            && Arrays.equals(topTint, other.topTint)
+            && Arrays.equals(sideTint, other.sideTint)
+            && Arrays.equals(topVisual, other.topVisual)
+            && Arrays.equals(sideVisual, other.sideVisual)
+            && Arrays.equals(flags, other.flags);
+    }
 }
