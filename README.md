@@ -1,6 +1,6 @@
 # Universal Optimize
 
-Mod tối ưu hiệu năng tổng quát cho **Minecraft Fabric** (Java 17).
+Mod tối ưu hiệu năng tổng quát cho **Minecraft Fabric**.
 
 - **Tên mod:** Universal Optimize
 - **Author:** LuonarixMC
