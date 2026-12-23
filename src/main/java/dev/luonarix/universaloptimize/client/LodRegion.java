@@ -164,8 +164,9 @@ final class LodRegion {
                 int worldZ = worldCellZ * cellSize;
                 int chunkX = worldX >> 4;
                 int chunkZ = worldZ >> 4;
-                // Không vẽ đè lên chunk full-detail trong bán kính gần.
-                if (LodTerrainRenderer.chunkDistance(chunkX, chunkZ) <= near) {
+                // Guard bắt buộc: không dựng ô LoD cho chunk đã tải hoặc còn trong
+                // render distance thực tế của game để không bao giờ mất/đè chunk vanilla.
+                if (!LodTerrainRenderer.shouldRenderLodForChunk(chunkX, chunkZ)) {
                     continue;
                 }
                 float height = cell.height;

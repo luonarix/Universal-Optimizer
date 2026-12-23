@@ -58,8 +58,6 @@
   "universaloptimize.config.f3Overlay": "F3 status overlay",
   "universaloptimize.config.f3Overlay.tooltip": "Shows a compact Universal Optimize status and stats overlay in the bottom-left corner while the F3 debug screen is open. Drawn directly through the HUD so BetterF3 does not hide it.",
   "universaloptimize.config.category.lod": "LoD renderer & FPS stabilizer",
-  "universaloptimize.config.lodRenderer": "Enable LoD terrain renderer",
-  "universaloptimize.config.lodRenderer.tooltip": "Replaces full chunk detail beyond the start radius with a multi-level terrain mesh: 16x16 height/colour/spritemap data per chunk, merged cells that get coarser with distance, vertical walls between height steps and block-atlas textures. Works with vanilla and Sodium; disabled in the Nether/End by default.",
   "universaloptimize.config.lodStartChunkDistance": "LoD start distance",
   "universaloptimize.config.lodStartChunkDistance.tooltip": "Chunks within this radius stay full detail; chunks beyond use LoD. Smaller values are more aggressive.",
   "universaloptimize.config.lodMaxChunkDistance": "LoD max distance",
@@ -84,8 +82,8 @@
   "universaloptimize.config.lodRefreshSeconds": "LoD refresh interval",
   "universaloptimize.config.lodRefreshSeconds.tooltip": "How often column data for loaded chunks is rebuilt, in seconds. 0 builds each chunk once when entering the area.",
   "universaloptimize.config.lodRefreshSeconds.once": "On load only",
-  "universaloptimize.config.lodMaxBuildsPerFrame": "LoD builds per frame",
-  "universaloptimize.config.lodMaxBuildsPerFrame.tooltip": "Caps how many chunk column updates and LoD region meshes are rebuilt each frame to avoid hitches.",
+  "universaloptimize.config.lodMaxBuildsPerFrame": "LoD data updates per tick",
+  "universaloptimize.config.lodMaxBuildsPerFrame.tooltip": "Caps how many chunk column updates run each client tick. Mesh region builds are limited separately by lodMaxMeshBuildsPerTick.",
   "universaloptimize.config.lodOtherDimensions": "Enable LoD in Nether and End",
   "universaloptimize.config.lodOtherDimensions.tooltip": "Also use LoD outside the Overworld. Off by default because Nether roof and End terrain are better with full chunks.",
   "universaloptimize.config.fpsStabilizer": "Fast FPS stabilizer",
@@ -114,5 +112,9 @@
   "universaloptimize.config.action.reload": "Reload configuration from disk",
   "universaloptimize.config.action.reload.button": "Reload",
   "universaloptimize.config.action.reload.tooltip": "Read config/universaloptimize.json again and refresh this screen.",
-  "universaloptimize.config.stats": "Statistics:"
+  "universaloptimize.config.stats": "Statistics:",
+  "universaloptimize.config.lodEnabled": "Enable LoD (independent switch)",
+  "universaloptimize.config.lodEnabled.tooltip": "Turns the whole LoD terrain renderer on or off without touching other optimizations. LoD never hides or overlays loaded vanilla chunks or chunks inside the actual render distance.",
+  "universaloptimize.config.lodMaxMeshBuildsPerTick": "LoD mesh builds per tick",
+  "universaloptimize.config.lodMaxMeshBuildsPerTick.tooltip": "Maximum number of 4x4-chunk LoD region meshes rebuilt each client tick (1-8). Mesh work runs off the frame render pass to avoid hitches."
 }

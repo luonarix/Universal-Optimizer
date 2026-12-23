@@ -89,7 +89,9 @@ public final class OptimizeConfig {
     public static volatile int fastWeatherRadius = 3;
 
     // --- LoD renderer (multi-level terrain mesh, Distant Horizons style) ---
-    /** Bật renderer LoD đa mức cho terrain xa (mesh gộp ô, có vách nối và texture block). */
+    /** Công tắc bật/tắt LoD độc lập, không phụ thuộc công tắc tổng hay tối ưu khác. */
+    public static volatile boolean lodEnabled = true;
+    /** Trường cũ giữ lại để tương thích cấu hình cũ; luôn đồng bộ với {@link #lodEnabled}. */
     public static volatile boolean lodRenderer = true;
     /** Bán kính chunk còn render đầy đủ; ngoài bán kính này dùng LoD (2-32). */
     public static volatile int lodStartChunkDistance = 5;
@@ -113,8 +115,10 @@ public final class OptimizeConfig {
     public static volatile boolean lodLoadWorldCache = true;
     /** Chu kỳ làm mới dữ liệu LoD của chunk đang tải (giây); 0 = chỉ dựng một lần khi vào vùng. */
     public static volatile int lodRefreshSeconds = 8;
-    /** Số lượt dựng dữ liệu/mesh LoD tối đa mỗi frame (1-16). */
+    /** Số lượt dựng dữ liệu cột LoD tối đa mỗi tick (1-16). */
     public static volatile int lodMaxBuildsPerFrame = 4;
+    /** Số mesh vùng LoD tối đa được dựng mỗi tick (1-8). */
+    public static volatile int lodMaxMeshBuildsPerTick = 2;
     /** Cho phép LoD chạy cả ở Nether/End (mặc định chỉ Overworld). */
     public static volatile boolean lodOtherDimensions = false;
 
@@ -204,7 +208,8 @@ public final class OptimizeConfig {
         data.enchantmentGlintDistance = enchantmentGlintDistance;
         data.fastWeather = fastWeather;
         data.fastWeatherRadius = fastWeatherRadius;
-        data.lodRenderer = lodRenderer;
+        data.lodEnabled = lodEnabled;
+        data.lodRenderer = lodEnabled;
         data.lodStartChunkDistance = lodStartChunkDistance;
         data.lodMaxChunkDistance = lodMaxChunkDistance;
         data.lodNearCellSize = lodNearCellSize;
@@ -286,6 +291,7 @@ public final class OptimizeConfig {
         enchantmentGlintDistance = 24;
         fastWeather = false;
         fastWeatherRadius = 3;
+        lodEnabled = true;
         lodRenderer = true;
         lodStartChunkDistance = 5;
         lodMaxChunkDistance = 24;
@@ -299,6 +305,7 @@ public final class OptimizeConfig {
         lodLoadWorldCache = true;
         lodRefreshSeconds = 8;
         lodMaxBuildsPerFrame = 4;
+        lodMaxMeshBuildsPerTick = 2;
         lodOtherDimensions = false;
         fpsStabilizer = true;
         fpsStabilizerTarget = 55;
@@ -315,6 +322,7 @@ public final class OptimizeConfig {
         lodLevelWidthChunks = 3;
         lodBlockTextures = true;
         lodMaxBuildsPerFrame = 3;
+        lodMaxMeshBuildsPerTick = 2;
         lodRefreshSeconds = 10;
         fpsStabilizerTarget = 50;
         fpsStabilizerMinScale = 45;
@@ -361,6 +369,7 @@ public final class OptimizeConfig {
         lodMaxCellSize = 16;
         lodBlockTextures = true;
         lodMaxBuildsPerFrame = 2;
+        lodMaxMeshBuildsPerTick = 1;
         lodRefreshSeconds = 12;
         fpsStabilizerTarget = 45;
         fpsStabilizerMinScale = 30;
@@ -395,7 +404,7 @@ public final class OptimizeConfig {
             + ", enchantmentGlintDistance=" + enchantmentGlintDistance
             + ", fastWeather=" + fastWeather
             + ", fastWeatherRadius=" + fastWeatherRadius
-            + ", lodRenderer=" + lodRenderer
+            + ", lodEnabled=" + lodEnabled
             + ", lodStartChunkDistance=" + lodStartChunkDistance
             + ", lodMaxChunkDistance=" + lodMaxChunkDistance
             + ", lodNearCellSize=" + lodNearCellSize
@@ -408,6 +417,7 @@ public final class OptimizeConfig {
             + ", lodLoadWorldCache=" + lodLoadWorldCache
             + ", lodRefreshSeconds=" + lodRefreshSeconds
             + ", lodMaxBuildsPerFrame=" + lodMaxBuildsPerFrame
+            + ", lodMaxMeshBuildsPerTick=" + lodMaxMeshBuildsPerTick
             + ", lodOtherDimensions=" + lodOtherDimensions
             + ", fpsStabilizer=" + fpsStabilizer
             + ", fpsStabilizerTarget=" + fpsStabilizerTarget
@@ -445,7 +455,7 @@ public final class OptimizeConfig {
             "enchantmentGlintDistance",
             "fastWeather",
             "fastWeatherRadius",
-            "lodRenderer",
+            "lodEnabled",
             "lodStartChunkDistance",
             "lodMaxChunkDistance",
             "lodNearCellSize",
@@ -458,6 +468,7 @@ public final class OptimizeConfig {
             "lodLoadWorldCache",
             "lodRefreshSeconds",
             "lodMaxBuildsPerFrame",
+            "lodMaxMeshBuildsPerTick",
             "lodOtherDimensions",
             "fpsStabilizer",
             "fpsStabilizerTarget",
@@ -502,7 +513,11 @@ public final class OptimizeConfig {
                 case "enchantmentGlintDistance" -> enchantmentGlintDistance = clamp(Integer.parseInt(value), 0, 512);
                 case "fastWeather" -> fastWeather = parseBoolean(value);
                 case "fastWeatherRadius" -> fastWeatherRadius = clamp(Integer.parseInt(value), 1, 10);
-                case "lodRenderer" -> lodRenderer = parseBoolean(value);
+                case "lodEnabled", "lodRenderer" -> {
+                    boolean flag = parseBoolean(value);
+                    lodEnabled = flag;
+                    lodRenderer = flag;
+                }
                 case "lodStartChunkDistance" -> lodStartChunkDistance = clamp(Integer.parseInt(value), 2, 32);
                 case "lodMaxChunkDistance" -> lodMaxChunkDistance = clamp(Integer.parseInt(value), 0, 128);
                 case "lodNearCellSize" -> lodNearCellSize = sanitizeNearCellSize(Integer.parseInt(value));
@@ -515,6 +530,7 @@ public final class OptimizeConfig {
                 case "lodLoadWorldCache" -> lodLoadWorldCache = parseBoolean(value);
                 case "lodRefreshSeconds" -> lodRefreshSeconds = clamp(Integer.parseInt(value), 0, 60);
                 case "lodMaxBuildsPerFrame" -> lodMaxBuildsPerFrame = clamp(Integer.parseInt(value), 1, 16);
+                case "lodMaxMeshBuildsPerTick" -> lodMaxMeshBuildsPerTick = clamp(Integer.parseInt(value), 1, 8);
                 case "lodOtherDimensions" -> lodOtherDimensions = parseBoolean(value);
                 case "fpsStabilizer" -> fpsStabilizer = parseBoolean(value);
                 case "fpsStabilizerTarget" -> fpsStabilizerTarget = clamp(Integer.parseInt(value), 20, 240);
@@ -589,7 +605,8 @@ public final class OptimizeConfig {
         enchantmentGlintDistance = clamp(data.enchantmentGlintDistance, 0, 512);
         fastWeather = data.fastWeather;
         fastWeatherRadius = clamp(data.fastWeatherRadius, 1, 10);
-        lodRenderer = data.lodRenderer;
+        lodEnabled = data.lodEnabled != null ? data.lodEnabled : data.lodRenderer;
+        lodRenderer = lodEnabled;
         lodStartChunkDistance = clamp(data.lodStartChunkDistance, 2, 32);
         lodMaxChunkDistance = clamp(data.lodMaxChunkDistance, 0, 128);
         lodNearCellSize = sanitizeNearCellSize(data.lodNearCellSize);
@@ -602,6 +619,7 @@ public final class OptimizeConfig {
         lodLoadWorldCache = data.lodLoadWorldCache;
         lodRefreshSeconds = clamp(data.lodRefreshSeconds, 0, 60);
         lodMaxBuildsPerFrame = clamp(data.lodMaxBuildsPerFrame, 1, 16);
+        lodMaxMeshBuildsPerTick = clamp(data.lodMaxMeshBuildsPerTick, 1, 8);
         lodOtherDimensions = data.lodOtherDimensions;
         fpsStabilizer = data.fpsStabilizer;
         fpsStabilizerTarget = clamp(data.fpsStabilizerTarget, 20, 240);
@@ -638,6 +656,7 @@ public final class OptimizeConfig {
         private int enchantmentGlintDistance = 24;
         private boolean fastWeather = false;
         private int fastWeatherRadius = 3;
+        private Boolean lodEnabled;
         private boolean lodRenderer = true;
         private int lodStartChunkDistance = 5;
         private int lodMaxChunkDistance = 24;
@@ -651,6 +670,7 @@ public final class OptimizeConfig {
         private boolean lodLoadWorldCache = true;
         private int lodRefreshSeconds = 8;
         private int lodMaxBuildsPerFrame = 4;
+        private int lodMaxMeshBuildsPerTick = 2;
         private boolean lodOtherDimensions = false;
         private boolean fpsStabilizer = true;
         private int fpsStabilizerTarget = 55;

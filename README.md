@@ -57,10 +57,16 @@ Tất cả culling đều có công tắc riêng và có thể tắt bằng `ena
 - **Overlay F3 (`f3Overlay`)**: khi màn hình F3 đang mở, vẽ bảng trạng thái cấu hình và thống kê gọn
   ở **góc dưới bên trái**. Overlay vẽ trực tiếp qua `HudRenderCallback` nên không phụ thuộc hay xung
   đột với BetterF3; có thể bật/tắt bằng mục **Overlay trạng thái F3** trong màn hình cấu hình.
-- **LoD terrain renderer (`lodRenderer`)** — kiểu Distant Horizons:
-  - Chunk trong bán kính `lodStartChunkDistance` (mặc định `5` chunk) render đầy đủ như bình thường.
-  - Ngoài bán kính đó tới `lodMaxChunkDistance` (mặc định `24` chunk, `0` = theo render distance của
-    game; tối đa `128`) terrain được thay bằng mesh LoD đa cấp, **không còn các quad heightmap rời rạc**:
+- **LoD terrain renderer (`lodEnabled`, công tắc riêng)** — kiểu Distant Horizons:
+  - Có công tắc bật/tắt riêng `lodEnabled` trong config và màn hình cấu hình; tắt chỉ tắt LoD,
+    không ảnh hưởng các tối ưu khác. Trường cũ `lodRenderer` vẫn được đọc để tương thích.
+  - **Guard bắt buộc:** LoD không bao giờ ẩn hay vẽ đè section/chunk vanilla đã được tải hoặc còn nằm
+    trong render distance thực tế của game (`options.getEffectiveRenderDistance()`). Section vanilla
+    chỉ bị ẩn khi nằm ngoài render distance thực tế, chunk chưa tải và vùng LoD tương ứng đã dựng xong.
+  - Chunk trong bán kính `lodStartChunkDistance` (mặc định `5` chunk) và toàn bộ render distance thực tế
+    luôn render đầy đủ như bình thường. Chỉ ngoài render distance thực tế tới `lodMaxChunkDistance`
+    (mặc định `24` chunk, `0` = theo render distance của game; tối đa `128`) terrain mới dùng mesh LoD
+    đa cấp, **không còn các quad heightmap rời rạc**:
     - Mỗi chunk lưu dữ liệu **16x16 cột**: độ cao mặt trên, màu mặt trên (đã gồm biome tint), màu vách,
       sprite texture atlas cho mặt trên/vách và cờ chất lỏng. Cột lấy đúng block mặt trên (đã sửa lỗi
       lệch 1 block của bản cũ), nước/lava có mặt riêng thấp hơn 0.1 block.
@@ -89,10 +95,13 @@ Tất cả culling đều có công tắc riêng và có thể tắt bằng `ena
     chunk đã khám phá từ `region/r.x.z.mca` (Overworld/Nether/End/dimension mod) và trích block mặt trên
     để lấp terrain ngoài render distance của game; kết quả được chuyển sang dữ liệu cột/mesh trên render
     thread có ngân sách mỗi frame. Ở multiplayer không đọc file, chỉ dùng dữ liệu chunk đã tải/đã thấy.
-  - Ngân sách dựng mỗi frame: tối đa `lodMaxBuildsPerFrame` cột chunk (mặc định `4`), nửa số đó cho mesh
-    vùng, `16` kết quả đọc file và tối đa `512` yêu cầu đọc mới mỗi frame; cache cột chunk được làm mới
-    mỗi `lodRefreshSeconds` giây (mặc định `8`, `0` = chỉ dựng khi vào vùng). Mọi lỗi đọc/parse một chunk
-    hoặc một vùng đều được bắt và bỏ qua an toàn.
+  - **Tách khỏi render():** toàn bộ cập nhật cache, đọc file vùng và dựng mesh VBO chạy trong tick
+    client (có ngân sách), còn `render()` chỉ frustum-cull và vẽ các VBO đã dựng sẵn. Mỗi tick dựng tối đa
+    `lodMaxBuildsPerFrame` cột chunk (mặc định `4`) và `lodMaxMeshBuildsPerTick` mesh vùng (mặc định `2`,
+    `1-8`), tối đa `8` kết quả đọc file và `512` yêu cầu đọc mới; cache cột chunk được làm mới mỗi
+    `lodRefreshSeconds` giây (mặc định `8`, `0` = chỉ dựng khi vào vùng). Mọi lỗi đọc/parse một chunk
+    hoặc một vùng đều được bắt và bỏ qua an toàn. Khi rời world, đổi dimension hoặc tắt LoD, toàn bộ VBO
+    và cache LoD được đóng và xoá.
   - Cache texture/mesh được xoá và dựng lại khi resource pack thay đổi (resource reload listener).
   - Mặc định chỉ bật ở Overworld; bật `lodOtherDimensions` nếu muốn dùng ở Nether/End.
   - Giới hạn: dữ liệu LoD là bề mặt trên cùng của mỗi cột (không có hang/overhang dưới lòng đất), và
@@ -156,7 +165,7 @@ màn hình cấu hình; mod không đăng ký lệnh `/universaloptimize` nữa.
 | `enchantmentGlintDistance` | `24` | Khoảng cách vẽ enchantment glint (0 = tắt) |
 | `fastWeather` | `false` | Giảm bán kính quét cột mưa/tuyết |
 | `fastWeatherRadius` | `3` | Bán kính quét thời tiết khi bật fastWeather (1-10) |
-| `lodRenderer` | `true` | Bật LoD terrain renderer đa cấp cho chunk xa |
+| `lodEnabled` | `true` | Công tắc bật/tắt LoD độc lập (trường cũ `lodRenderer` được đồng bộ) |
 | `lodStartChunkDistance` | `5` | Bán kính chunk render đầy đủ trước khi dùng LoD (2-32) |
 | `lodMaxChunkDistance` | `24` | Bán kính chunk tối đa cho LoD; 0 = theo render distance của game (0-128) |
 | `lodNearCellSize` | `2` | Kích thước ô LoD gần nhất, block (1/2/4) |
@@ -168,7 +177,8 @@ màn hình cấu hình; mod không đăng ký lệnh `/universaloptimize` nữa.
 | `lodFogBlend` | `true` | Hoà LoD xa vào màu sương mờ theo khoảng cách |
 | `lodLoadWorldCache` | `true` | Đọc chunk đã khám phá từ file vùng ở thế giới đơn (luồng nền) |
 | `lodRefreshSeconds` | `8` | Chu kỳ làm mới dữ liệu cột chunk đang tải (giây); 0 = chỉ dựng khi vào vùng |
-| `lodMaxBuildsPerFrame` | `4` | Ngân sách dựng cột chunk/mesh vùng mỗi frame (1-16) |
+| `lodMaxBuildsPerFrame` | `4` | Ngân sách cập nhật dữ liệu cột chunk mỗi tick (1-16) |
+| `lodMaxMeshBuildsPerTick` | `2` | Ngân sách dựng mesh vùng LoD mỗi tick (1-8) |
 | `lodOtherDimensions` | `false` | Cho phép LoD ở Nether/End |
 | `fpsStabilizer` | `true` | Bật bộ ổn định FPS phản ứng nhanh |
 | `fpsStabilizerTarget` | `55` | Mục tiêu FPS tối thiểu (20-240) |

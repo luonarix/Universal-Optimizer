@@ -344,12 +344,15 @@ public final class UniversalOptimizeConfigScreen {
         ConfigCategory lod = builder.getOrCreateCategory(new TranslatableComponent("universaloptimize.config.category.lod"));
 
         lod.addEntry(entries.startBooleanToggle(
-                new TranslatableComponent("universaloptimize.config.lodRenderer"),
-                OptimizeConfig.lodRenderer
+                new TranslatableComponent("universaloptimize.config.lodEnabled"),
+                OptimizeConfig.lodEnabled
             )
             .setDefaultValue(true)
-            .setTooltip(new TranslatableComponent("universaloptimize.config.lodRenderer.tooltip"))
-            .setSaveConsumer(value -> OptimizeConfig.lodRenderer = value)
+            .setTooltip(new TranslatableComponent("universaloptimize.config.lodEnabled.tooltip"))
+            .setSaveConsumer(value -> {
+                OptimizeConfig.lodEnabled = value;
+                OptimizeConfig.lodRenderer = value;
+            })
             .build());
 
         lod.addEntry(entries.startIntSlider(
@@ -481,8 +484,20 @@ public final class UniversalOptimizeConfigScreen {
             )
             .setDefaultValue(4)
             .setTooltip(new TranslatableComponent("universaloptimize.config.lodMaxBuildsPerFrame.tooltip"))
-            .setTextGetter(value -> new TextComponent(value + " / frame"))
+            .setTextGetter(value -> new TextComponent(value + " / tick"))
             .setSaveConsumer(value -> OptimizeConfig.lodMaxBuildsPerFrame = value)
+            .build());
+
+        lod.addEntry(entries.startIntSlider(
+                new TranslatableComponent("universaloptimize.config.lodMaxMeshBuildsPerTick"),
+                OptimizeConfig.lodMaxMeshBuildsPerTick,
+                1,
+                8
+            )
+            .setDefaultValue(2)
+            .setTooltip(new TranslatableComponent("universaloptimize.config.lodMaxMeshBuildsPerTick.tooltip"))
+            .setTextGetter(value -> new TextComponent(value + " / tick"))
+            .setSaveConsumer(value -> OptimizeConfig.lodMaxMeshBuildsPerTick = value)
             .build());
 
         lod.addEntry(entries.startBooleanToggle(

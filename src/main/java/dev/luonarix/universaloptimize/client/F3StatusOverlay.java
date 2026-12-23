@@ -60,7 +60,7 @@ public final class F3StatusOverlay {
                 + " glint=" + OptimizeConfig.enchantmentGlintDistance
                 + " particle=" + OptimizeConfig.particleCullDistance
                 + " cap=" + OptimizeConfig.maxParticlesPerTick + "t",
-            "LoD=" + onOff(OptimizeConfig.lodRenderer)
+            "LoD=" + onOff(OptimizeConfig.lodEnabled)
                 + " start=" + OptimizeConfig.effectiveLodStartChunks() + "/" + OptimizeConfig.lodStartChunkDistance
                 + " far=" + (OptimizeConfig.lodMaxChunkDistance == 0 ? "RD" : OptimizeConfig.lodMaxChunkDistance)
                 + (OptimizeConfig.lodMaxChunkDistance == 0 ? "" : " (drawn " + LodTerrainRenderer.activeRadiusChunks + ")")

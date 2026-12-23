@@ -58,8 +58,6 @@
   "universaloptimize.config.f3Overlay": "Overlay trạng thái F3",
   "universaloptimize.config.f3Overlay.tooltip": "Hiển thị overlay trạng thái và thống kê gọn của Universal Optimize ở góc dưới bên trái khi mở màn hình F3. Vẽ trực tiếp qua HUD nên không bị BetterF3 che.",
   "universaloptimize.config.category.lod": "LoD renderer & bộ ổn định FPS",
-  "universaloptimize.config.lodRenderer": "Bật LoD terrain renderer",
-  "universaloptimize.config.lodRenderer.tooltip": "Thay chunk đầy đủ ngoài bán kính bắt đầu bằng mesh terrain đa cấp: mỗi chunk lưu dữ liệu 16x16 cột gồm độ cao/màu/sprite, các ô gộp thô dần theo khoảng cách, có vách đứng nối chênh lệch độ cao và texture block từ atlas. Hoạt động với vanilla và Sodium; mặc định tắt ở Nether/End.",
   "universaloptimize.config.lodStartChunkDistance": "Khoảng cách bắt đầu LoD",
   "universaloptimize.config.lodStartChunkDistance.tooltip": "Chunk trong bán kính này vẫn render đầy đủ; ngoài bán kính sẽ dùng LoD. Giá trị nhỏ càng mạnh tay.",
   "universaloptimize.config.lodMaxChunkDistance": "Khoảng cách LoD tối đa",
@@ -84,8 +82,8 @@
   "universaloptimize.config.lodRefreshSeconds": "Chu kỳ làm mới LoD",
   "universaloptimize.config.lodRefreshSeconds.tooltip": "Thời gian (giây) giữa các lần dựng lại dữ liệu cột của chunk đang tải. 0 là chỉ dựng một lần khi vào vùng.",
   "universaloptimize.config.lodRefreshSeconds.once": "Chỉ khi vào vùng",
-  "universaloptimize.config.lodMaxBuildsPerFrame": "Số chunk LoD dựng mỗi frame",
-  "universaloptimize.config.lodMaxBuildsPerFrame.tooltip": "Giới hạn số cập nhật cột chunk và mesh vùng LoD được dựng lại mỗi frame để tránh khựng.",
+  "universaloptimize.config.lodMaxBuildsPerFrame": "Số cập nhật dữ liệu LoD mỗi tick",
+  "universaloptimize.config.lodMaxBuildsPerFrame.tooltip": "Giới hạn số cập nhật cột chunk mỗi tick client. Mesh vùng được giới hạn riêng bởi lodMaxMeshBuildsPerTick.",
   "universaloptimize.config.lodOtherDimensions": "Bật LoD ở Nether và End",
   "universaloptimize.config.lodOtherDimensions.tooltip": "Dùng thêm LoD ngoài Overworld. Mặc định tắt vì trần Nether và terrain End đẹp hơn với chunk đầy đủ.",
   "universaloptimize.config.fpsStabilizer": "Bộ ổn định FPS phản ứng nhanh",
@@ -114,5 +112,9 @@
   "universaloptimize.config.action.reload": "Đọc lại cấu hình từ đĩa",
   "universaloptimize.config.action.reload.button": "Đọc lại",
   "universaloptimize.config.action.reload.tooltip": "Đọc lại config/universaloptimize.json và làm mới màn hình này.",
-  "universaloptimize.config.stats": "Thống kê:"
+  "universaloptimize.config.stats": "Thống kê:",
+  "universaloptimize.config.lodEnabled": "Bật LoD (công tắc riêng)",
+  "universaloptimize.config.lodEnabled.tooltip": "Bật/tắt toàn bộ LoD terrain renderer mà không ảnh hưởng tối ưu khác. LoD không bao giờ ẩn hay vẽ đè chunk vanilla đã tải hoặc nằm trong render distance thực tế.",
+  "universaloptimize.config.lodMaxMeshBuildsPerTick": "Số mesh vùng LoD dựng mỗi tick",
+  "universaloptimize.config.lodMaxMeshBuildsPerTick.tooltip": "Giới hạn số mesh vùng 4x4 chunk được dựng lại mỗi tick client (1-8). Việc dựng mesh chạy ngoài render pass để tránh khựng."
 }
