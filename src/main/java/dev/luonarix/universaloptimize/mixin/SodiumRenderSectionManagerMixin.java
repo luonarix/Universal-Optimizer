@@ -13,9 +13,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Khi LoD bật, lọc bỏ các RenderSection nằm ngoài bán kính render đầy đủ khỏi danh sách
@@ -24,8 +25,6 @@ import java.util.List;
  */
 @Mixin(targets = "me.jellysquid.mods.sodium.client.render.chunk.RenderSectionManager", remap = false)
 public abstract class SodiumRenderSectionManagerMixin {
-    @Unique
-    private static boolean uo$reflectionFailed;
     @Unique
     private static Field uo$chunkRenderListField;
     @Unique
@@ -40,16 +39,17 @@ public abstract class SodiumRenderSectionManagerMixin {
         at = @At("HEAD"),
         require = 0
     )
+    @SuppressWarnings({"unchecked", "rawtypes"})
     private void uo$filterDistantSections(CallbackInfo ci) {
-        if (uo$reflectionFailed) {
-            return;
-        }
         Minecraft minecraft = Minecraft.getInstance();
         if (!LodTerrainRenderer.isActive(minecraft.level) || minecraft.level == null) {
             return;
         }
         try {
             if (!uo$initReflection(this)) {
+                return;
+            }
+            if (minecraft.gameRenderer == null || minecraft.gameRenderer.getMainCamera() == null) {
                 return;
             }
             Vec3 cameraPos = minecraft.gameRenderer.getMainCamera().getPosition();
@@ -60,28 +60,34 @@ public abstract class SodiumRenderSectionManagerMixin {
                 return;
             }
             Object rawEntries = uo$entriesField.get(renderList);
-            if (!(rawEntries instanceof java.util.Map<?, ?> entries)) {
+            if (!(rawEntries instanceof Map entries)) {
                 return;
             }
             int hidden = 0;
-            for (Object value : entries.values()) {
-                if (!(value instanceof List<?> sections)) {
+            for (Object rawEntry : new ArrayList<>(entries.entrySet())) {
+                Map.Entry entry = (Map.Entry) rawEntry;
+                Object value = entry.getValue();
+                if (!(value instanceof List sections)) {
                     continue;
                 }
-                Iterator<?> iterator = sections.iterator();
-                while (iterator.hasNext()) {
-                    Object section = iterator.next();
+                List<Object> filtered = new ArrayList<>(sections.size());
+                for (Object section : sections) {
                     int originX = (Integer) uo$getOriginX.invoke(section);
                     int originZ = (Integer) uo$getOriginZ.invoke(section);
                     if (LodTerrainRenderer.shouldHideChunkColumn(originX >> 4, originZ >> 4, cameraChunkX, cameraChunkZ)) {
-                        iterator.remove();
                         hidden++;
+                    } else {
+                        filtered.add(section);
                     }
+                }
+                if (filtered.size() != sections.size()) {
+                    entries.put(entry.getKey(), filtered);
                 }
             }
             LodTerrainRenderer.recordHiddenSections(hidden);
         } catch (Throwable throwable) {
-            uo$reflectionFailed = true;
+            // Không khóa vĩnh viễn: cấu trúc Sodium có thể chưa sẵn sàng hoặc thay đổi tạm thời,
+            // lần renderLayer sau sẽ thử lại thay vì tắt lọc LoD cho cả phiên chơi.
         }
     }
 

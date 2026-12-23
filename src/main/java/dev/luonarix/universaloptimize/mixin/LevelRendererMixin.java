@@ -166,6 +166,10 @@ public abstract class LevelRendererMixin {
             LodTerrainRenderer.setFrustum(null);
             return;
         }
+        if (frustum == null || camera == null) {
+            LodTerrainRenderer.setFrustum(null);
+            return;
+        }
         LodTerrainRenderer.setFrustum(frustum);
         if (this.renderChunksInFrustum == null) {
             return;
@@ -208,6 +212,11 @@ public abstract class LevelRendererMixin {
         Matrix4f projectionMatrix,
         CallbackInfo ci
     ) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (poseStack == null || projectionMatrix == null || camera == null
+            || !LodTerrainRenderer.isActive(minecraft.level)) {
+            return;
+        }
         LodTerrainRenderer.render(poseStack, projectionMatrix, camera, tickDelta);
     }
 }

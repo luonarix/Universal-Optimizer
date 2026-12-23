@@ -240,7 +240,32 @@ public final class LodTerrainRenderer {
             return false;
         }
         ClientLevel level = activeLevel;
-        return level == null || !isChunkLoadedNow(level, chunkX, chunkZ);
+        return level != null && !isChunkLoadedNow(level, chunkX, chunkZ);
+    }
+
+    private static boolean regionHasLoadedChunkOutsideThreshold(
+        ClientLevel level,
+        int regionX,
+        int regionZ,
+        int cameraChunkX,
+        int cameraChunkZ,
+        int threshold
+    ) {
+        int baseX = regionX * LodRegion.REGION_CHUNKS;
+        int baseZ = regionZ * LodRegion.REGION_CHUNKS;
+        for (int dz = 0; dz < LodRegion.REGION_CHUNKS; dz++) {
+            for (int dx = 0; dx < LodRegion.REGION_CHUNKS; dx++) {
+                int chunkX = baseX + dx;
+                int chunkZ = baseZ + dz;
+                if (Math.max(Math.abs(chunkX - cameraChunkX), Math.abs(chunkZ - cameraChunkZ)) <= threshold) {
+                    continue;
+                }
+                if (isChunkLoadedNow(level, chunkX, chunkZ)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -253,7 +278,18 @@ public final class LodTerrainRenderer {
         }
         ClientLevel level = minecraft.level;
         if (level == null || minecraft.player == null || minecraft.options == null) {
-            if (cachedLevel != null || !REGIONS.isEmpty() || !CHUNK_DATA.isEmpty() || worldCache != null) {
+            if (cachedLevel != null || activeLevel != null || !REGIONS.isEmpty() || !CHUNK_DATA.isEmpty()
+                || !DIRTY_REGIONS.isEmpty() || worldCache != null || frustum != null) {
+                reset();
+            }
+            activeRadiusChunks = 0;
+            pendingDiskRequests = 0;
+            cachedDiskChunks = 0;
+            return;
+        }
+        if (!isActive(level)) {
+            if (cachedLevel != null || activeLevel != null || !REGIONS.isEmpty() || !CHUNK_DATA.isEmpty()
+                || !DIRTY_REGIONS.isEmpty() || worldCache != null || frustum != null) {
                 reset();
             }
             activeRadiusChunks = 0;
@@ -268,19 +304,13 @@ public final class LodTerrainRenderer {
             lastPruneMs = 0L;
         }
         activeLevel = level;
-        if (!isActive(level)) {
-            if (!REGIONS.isEmpty() || !CHUNK_DATA.isEmpty() || worldCache != null) {
-                reset();
-            }
-            activeRadiusChunks = 0;
-            pendingDiskRequests = 0;
-            cachedDiskChunks = 0;
-            return;
-        }
 
         long nowMs = System.currentTimeMillis();
-        int cameraChunkX = Mth.floor(minecraft.player.getX()) >> 4;
-        int cameraChunkZ = Mth.floor(minecraft.player.getZ()) >> 4;
+        Vec3 tickCameraPos = minecraft.gameRenderer != null
+            ? minecraft.gameRenderer.getMainCamera().getPosition()
+            : minecraft.player.position();
+        int cameraChunkX = Mth.floor(tickCameraPos.x) >> 4;
+        int cameraChunkZ = Mth.floor(tickCameraPos.z) >> 4;
         activeCameraChunkX = cameraChunkX;
         activeCameraChunkZ = cameraChunkZ;
         int near = OptimizeConfig.effectiveLodStartChunks();
@@ -348,17 +378,21 @@ public final class LodTerrainRenderer {
 
         // 1. Dựng dữ liệu cột cho chunk đang tải, ưu tiên gần trước, giới hạn mỗi tick.
         int loadedScanRadius = Math.min(radius, renderDistance + 2);
-        buildLoadedChunksNearFirst(
-            level,
-            minecraft,
-            cameraChunkX,
-            cameraChunkZ,
-            near + 1,
-            loadedScanRadius,
-            maxBuilds,
-            refreshMs,
-            nowMs
-        );
+        try {
+            buildLoadedChunksNearFirst(
+                level,
+                minecraft,
+                cameraChunkX,
+                cameraChunkZ,
+                near + 1,
+                loadedScanRadius,
+                maxBuilds,
+                refreshMs,
+                nowMs
+            );
+        } catch (Throwable throwable) {
+            // Lỗi dữ liệu một chunk không được làm hỏng tick LoD.
+        }
 
         // 2. Chuyển kết quả đọc từ file vùng sang dữ liệu cột (có ngân sách).
         int diskResults = 0;
@@ -482,18 +516,24 @@ public final class LodTerrainRenderer {
                 }
                 int regionX = cameraRegionX + drx;
                 int regionZ = cameraRegionZ + drz;
-                if (tryBuildRegion(
-                    regionX,
-                    regionZ,
-                    cameraChunkX,
-                    cameraChunkZ,
-                    near,
-                    radius,
-                    textures,
-                    walls,
-                    minBuildHeight,
-                    nowMs
-                )) {
+                try {
+                    if (tryBuildRegion(
+                        regionX,
+                        regionZ,
+                        cameraChunkX,
+                        cameraChunkZ,
+                        near,
+                        radius,
+                        textures,
+                        walls,
+                        minBuildHeight,
+                        nowMs
+                    )) {
+                        regionsBuilt++;
+                    }
+                } catch (Throwable throwable) {
+                    // Lỗi build/upload một vùng: giữ dirty để thử lại tick sau, không làm hỏng tick.
+                    DIRTY_REGIONS.add(ChunkPos.asLong(regionX, regionZ));
                     regionsBuilt++;
                 }
             }
@@ -586,13 +626,25 @@ public final class LodTerrainRenderer {
                     if (regionMaxDist <= threshold) {
                         continue;
                     }
-                    if (regionMinDist <= threshold
-                        && DIRTY_REGIONS.contains(ChunkPos.asLong(region.regionX, region.regionZ))) {
+                    long regionKey = ChunkPos.asLong(region.regionX, region.regionZ);
+                    if (regionMinDist <= threshold && DIRTY_REGIONS.contains(regionKey)) {
                         // Vùng cắt qua ranh giới render distance đang chờ dựng lại: bỏ qua
                         // để mesh cũ không vẽ đè lên chunk vanilla trong render distance.
                         continue;
                     }
                     if (regionMinDist > radius) {
+                        continue;
+                    }
+                    if (regionHasLoadedChunkOutsideThreshold(
+                        level,
+                        region.regionX,
+                        region.regionZ,
+                        cameraChunkX,
+                        cameraChunkZ,
+                        threshold
+                    )) {
+                        // Có chunk vanilla đã tải nằm ngoài render distance trong vùng này:
+                        // không vẽ LoD đè lên chunk đó.
                         continue;
                     }
                     if (activeFrustum != null && !activeFrustum.isVisible(region.bounds)) {

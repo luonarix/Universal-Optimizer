@@ -50,6 +50,20 @@ public final class FpsStabilizer {
             return;
         }
 
+        boolean lodActive = OptimizeConfig.enabled && OptimizeConfig.lodEnabled;
+        int renderDistance = Math.max(2, minecraft.options.getEffectiveRenderDistance());
+        int configuredStart = Math.max(2, Math.min(32, OptimizeConfig.lodStartChunkDistance));
+        int maxLodOffset = lodActive && OptimizeConfig.fpsStabilizerAdjustLod
+            ? Math.max(0, configuredStart - renderDistance)
+            : 0;
+        if (!lodActive || !OptimizeConfig.fpsStabilizerAdjustLod) {
+            if (OptimizeConfig.runtimeLodStartOffset != 0) {
+                OptimizeConfig.runtimeLodStartOffset = 0;
+            }
+        } else if (OptimizeConfig.runtimeLodStartOffset > maxLodOffset) {
+            OptimizeConfig.runtimeLodStartOffset = maxLodOffset;
+        }
+
         long now = System.nanoTime();
         if (!active) {
             active = true;
@@ -86,10 +100,11 @@ public final class FpsStabilizer {
         double targetFrameMs = 1000.0 / targetFps;
         float minScale = Math.max(20, Math.min(100, OptimizeConfig.fpsStabilizerMinScale)) / 100.0F;
         float scale = OptimizeConfig.runtimeDistanceScale;
-        int offset = OptimizeConfig.runtimeLodStartOffset;
-        int maxOffset = OptimizeConfig.fpsStabilizerAdjustLod
-            ? Math.max(0, Math.max(2, OptimizeConfig.lodStartChunkDistance) - 2)
-            : 0;
+        int offset = lodActive ? Math.min(OptimizeConfig.runtimeLodStartOffset, maxLodOffset) : 0;
+        int maxOffset = maxLodOffset;
+        if (offset != OptimizeConfig.runtimeLodStartOffset) {
+            OptimizeConfig.runtimeLodStartOffset = offset;
+        }
 
         if (emaFrameMs > targetFrameMs * 1.06) {
             highSinceNanos = 0L;
