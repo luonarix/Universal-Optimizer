@@ -18,6 +18,8 @@ final class LodChunkData {
     final float[] height = new float[COUNT];
     final int[] topColor = new int[COUNT];
     final int[] sideColor = new int[COUNT];
+    final int[] topTint = new int[COUNT];
+    final int[] sideTint = new int[COUNT];
     final short[] topVisual = new short[COUNT];
     final short[] sideVisual = new short[COUNT];
     final byte[] flags = new byte[COUNT];
@@ -28,6 +30,8 @@ final class LodChunkData {
         this.chunkX = chunkX;
         this.chunkZ = chunkZ;
         Arrays.fill(height, Float.NaN);
+        Arrays.fill(topTint, 0xFFFFFF);
+        Arrays.fill(sideTint, 0xFFFFFF);
     }
 
     static int index(int localX, int localZ) {

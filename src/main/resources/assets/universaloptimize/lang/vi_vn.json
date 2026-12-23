@@ -104,7 +104,7 @@
   "universaloptimize.config.preset.aggressive": "Preset aggressive",
   "universaloptimize.config.preset.aggressive.tooltip": "Áp dụng culling mạnh hơn, giảm giới hạn particle, bật thời tiết nhanh, LoD từ 4 tới 16 chunk (ô 4-16 block) và bộ ổn định FPS mục tiêu 50 FPS.",
   "universaloptimize.config.preset.ultra": "Preset ultra",
-  "universaloptimize.config.preset.ultra.tooltip": "Áp dụng culling và giới hạn particle mạnh nhất, LoD từ 3 tới 12 chunk dùng màu phẳng (tắt texture block) và bộ ổn định FPS mục tiêu 45 FPS cho thiết bị yếu.",
+  "universaloptimize.config.preset.ultra.tooltip": "Áp dụng culling và giới hạn particle mạnh nhất, LoD từ 3 tới 12 chunk (ô 4-16 block, bật texture block) và bộ ổn định FPS mục tiêu 45 FPS cho thiết bị yếu.",
   "universaloptimize.config.action.apply": "Áp dụng",
   "universaloptimize.config.action.resetDefaults": "Đặt lại cấu hình về mặc định",
   "universaloptimize.config.action.resetDefaults.tooltip": "Đặt mọi tuỳ chọn về giá trị mặc định và lưu ngay.",

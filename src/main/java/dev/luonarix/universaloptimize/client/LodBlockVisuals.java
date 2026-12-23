@@ -217,8 +217,8 @@ public final class LodBlockVisuals {
         }
     }
 
-    /** Màu thực của block khi có đủ client level + vị trí (đã gồm biome tint). */
-    public static int colorFor(Minecraft minecraft, BlockState state, net.minecraft.world.level.Level level, BlockPos pos) {
+    /** Màu tint biome của block, hoặc -1 nếu block không nhận tint. */
+    public static int tintFor(Minecraft minecraft, BlockState state, net.minecraft.world.level.Level level, BlockPos pos) {
         try {
             if (minecraft != null && minecraft.getBlockColors() != null) {
                 int tint = minecraft.getBlockColors().getColor(state, level, pos);
@@ -227,9 +227,46 @@ public final class LodBlockVisuals {
                 }
             }
         } catch (Throwable throwable) {
-            // fall through to map color
+            // ignore
         }
-        return mapColor(state);
+        return -1;
+    }
+
+    /** Màu thực của block khi có đủ client level + vị trí (đã gồm biome tint). */
+    public static int colorFor(Minecraft minecraft, BlockState state, net.minecraft.world.level.Level level, BlockPos pos) {
+        int tint = tintFor(minecraft, state, level, pos);
+        return tint != -1 ? tint : mapColor(state);
+    }
+
+    /** Màu tint gần đúng khi không có level (chunk đọc từ file vùng), hoặc -1 nếu không tint. */
+    public static int offlineTint(BlockState state) {
+        try {
+            Material material = state.getMaterial();
+            if (material == Material.WATER) {
+                return 0x3F76E4;
+            }
+            if (material == Material.LAVA) {
+                return 0xD45A12;
+            }
+            if (material == Material.GRASS) {
+                return 0x91BD59;
+            }
+            if (material == Material.LEAVES) {
+                return 0x5E9F3A;
+            }
+            if (state.is(Blocks.GRASS) || state.is(Blocks.TALL_GRASS) || state.is(Blocks.FERN) || state.is(Blocks.LARGE_FERN)) {
+                return 0x91BD59;
+            }
+            if (state.is(Blocks.VINE)) {
+                return 0x5E9F3A;
+            }
+            if (state.is(Blocks.SUGAR_CANE)) {
+                return 0x94C11C;
+            }
+        } catch (Throwable throwable) {
+            // ignore
+        }
+        return -1;
     }
 
     /** Màu gần đúng không cần level (dùng cho chunk đọc từ file vùng của thế giới đơn). */

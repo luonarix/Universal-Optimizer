@@ -182,26 +182,29 @@ final class LodRegion {
                 float z1 = z0 + cellSize;
 
                 short topVisual = textures ? cell.topVisual : LodBlockVisuals.FLAT;
-                addTop(builder, x0, x1, z0, z1, height, cell.topColor, topVisual);
-                quads++;
+                boolean topTextured = textures && topVisual != LodBlockVisuals.FLAT;
+                int topColor = topTextured ? cell.topTint : cell.topColor;
+                quads += addTop(builder, x0, x1, z0, z1, height, topColor, topVisual, cellSize, topTextured);
 
                 if (!walls) {
                     continue;
                 }
 
                 short sideVisual = textures ? cell.sideVisual : LodBlockVisuals.FLAT;
+                boolean sideTextured = textures && sideVisual != LodBlockVisuals.FLAT;
+                int sideColor = sideTextured ? cell.sideTint : cell.sideColor;
                 // Bắc (z-)
                 Cell north = cells[gz * padded + (gx + 1)];
                 float northY = wallBottom(north, height);
                 if (northY < height - 0.02F) {
-                    addWall(
+                    quads += addWall(
                         builder,
                         x0, z0, x1, z0,
                         northY, height,
-                        0.0F, 0.0F, -1.0F,
-                        cell.sideColor, sideVisual, 0.80F
+                        0.0F, 1.0F,
+                        cell.sideColor, sideColor, sideVisual, sideTextured,
+                        cellSize, 0.80F
                     );
-                    quads++;
                     if (northY < minY) {
                         minY = northY;
                     }
@@ -210,14 +213,14 @@ final class LodRegion {
                 Cell south = cells[(gz + 2) * padded + (gx + 1)];
                 float southY = wallBottom(south, height);
                 if (southY < height - 0.02F) {
-                    addWall(
+                    quads += addWall(
                         builder,
                         x1, z1, x0, z1,
                         southY, height,
-                        0.0F, 0.0F, 1.0F,
-                        cell.sideColor, sideVisual, 0.80F
+                        0.0F, -1.0F,
+                        cell.sideColor, sideColor, sideVisual, sideTextured,
+                        cellSize, 0.80F
                     );
-                    quads++;
                     if (southY < minY) {
                         minY = southY;
                     }
@@ -226,14 +229,14 @@ final class LodRegion {
                 Cell west = cells[(gz + 1) * padded + gx];
                 float westY = wallBottom(west, height);
                 if (westY < height - 0.02F) {
-                    addWall(
+                    quads += addWall(
                         builder,
                         x0, z1, x0, z0,
                         westY, height,
-                        -1.0F, 0.0F, 0.0F,
-                        cell.sideColor, sideVisual, 0.62F
+                        -1.0F, 0.0F,
+                        cell.sideColor, sideColor, sideVisual, sideTextured,
+                        cellSize, 0.62F
                     );
-                    quads++;
                     if (westY < minY) {
                         minY = westY;
                     }
@@ -242,14 +245,14 @@ final class LodRegion {
                 Cell east = cells[(gz + 1) * padded + (gx + 2)];
                 float eastY = wallBottom(east, height);
                 if (eastY < height - 0.02F) {
-                    addWall(
+                    quads += addWall(
                         builder,
                         x1, z0, x1, z1,
                         eastY, height,
-                        1.0F, 0.0F, 0.0F,
-                        cell.sideColor, sideVisual, 0.62F
+                        1.0F, 0.0F,
+                        cell.sideColor, sideColor, sideVisual, sideTextured,
+                        cellSize, 0.62F
                     );
-                    quads++;
                     if (eastY < minY) {
                         minY = eastY;
                     }
@@ -299,14 +302,18 @@ final class LodRegion {
         );
     }
 
+    /**
+     * Ô láng giềng không có dữ liệu (chưa đọc kịp hoặc ngoài bán kính) thì không dựng vách,
+     * tránh tạo các "bức tường" cao 16 block rải rác ở rìa vùng dữ liệu.
+     */
     private static float wallBottom(Cell neighbor, float height) {
         if (neighbor == null) {
-            return height - 16.0F;
+            return height;
         }
         return neighbor.height;
     }
 
-    private static void addTop(
+    private static int addTop(
         BufferBuilder builder,
         float x0,
         float x1,
@@ -314,23 +321,39 @@ final class LodRegion {
         float z1,
         float y,
         int color,
-        short visualId
+        short visualId,
+        int cellSize,
+        boolean textured
     ) {
         LodBlockVisuals.Visual visual = LodBlockVisuals.visual(visualId);
-        float u0 = visual.textured ? visual.u0 : 0.0F;
-        float u1 = visual.textured ? visual.u1 : 1.0F;
-        float v0 = visual.textured ? visual.v0 : 0.0F;
-        float v1 = visual.textured ? visual.v1 : 1.0F;
+        float u0 = visual.u0;
+        float u1 = visual.u1;
+        float v0 = visual.v0;
+        float v1 = visual.v1;
         int red = (color >> 16) & 0xFF;
         int green = (color >> 8) & 0xFF;
         int blue = color & 0xFF;
-        vertex(builder, x0, y, z0, u0, v0, red, green, blue, 0.0F, 1.0F, 0.0F);
-        vertex(builder, x0, y, z1, u0, v1, red, green, blue, 0.0F, 1.0F, 0.0F);
-        vertex(builder, x1, y, z1, u1, v1, red, green, blue, 0.0F, 1.0F, 0.0F);
-        vertex(builder, x1, y, z0, u1, v0, red, green, blue, 0.0F, 1.0F, 0.0F);
+        int tiles = textured ? Math.max(1, Math.min(cellSize, 4)) : 1;
+        float stepX = (x1 - x0) / tiles;
+        float stepZ = (z1 - z0) / tiles;
+        int quads = 0;
+        for (int tz = 0; tz < tiles; tz++) {
+            float zz0 = z0 + tz * stepZ;
+            float zz1 = zz0 + stepZ;
+            for (int tx = 0; tx < tiles; tx++) {
+                float xx0 = x0 + tx * stepX;
+                float xx1 = xx0 + stepX;
+                vertex(builder, xx0, y, zz0, u0, v0, red, green, blue, 0.0F, 1.0F, 0.0F);
+                vertex(builder, xx0, y, zz1, u0, v1, red, green, blue, 0.0F, 1.0F, 0.0F);
+                vertex(builder, xx1, y, zz1, u1, v1, red, green, blue, 0.0F, 1.0F, 0.0F);
+                vertex(builder, xx1, y, zz0, u1, v0, red, green, blue, 0.0F, 1.0F, 0.0F);
+                quads++;
+            }
+        }
+        return quads;
     }
 
-    private static void addWall(
+    private static int addWall(
         BufferBuilder builder,
         float ax,
         float az,
@@ -339,25 +362,50 @@ final class LodRegion {
         float bottomY,
         float topY,
         float nx,
-        float ny,
         float nz,
-        int color,
+        int flatColor,
+        int texturedColor,
         short visualId,
+        boolean textured,
+        int cellSize,
         float shade
     ) {
         LodBlockVisuals.Visual visual = LodBlockVisuals.visual(visualId);
-        float u0 = visual.textured ? visual.u0 : 0.0F;
-        float u1 = visual.textured ? visual.u1 : 1.0F;
-        float vTop = visual.textured ? visual.v0 : 0.0F;
-        float vBottom = visual.textured ? visual.v1 : 1.0F;
+        float u0 = visual.u0;
+        float u1 = visual.u1;
+        float vTop = visual.v0;
+        float vBottom = visual.v1;
+        int color = textured ? texturedColor : flatColor;
         int shaded = LodBlockVisuals.darken(color, shade);
         int red = (shaded >> 16) & 0xFF;
         int green = (shaded >> 8) & 0xFF;
         int blue = shaded & 0xFF;
-        vertex(builder, ax, topY, az, u0, vTop, red, green, blue, nx, ny, nz);
-        vertex(builder, bx, topY, bz, u1, vTop, red, green, blue, nx, ny, nz);
-        vertex(builder, bx, bottomY, bz, u1, vBottom, red, green, blue, nx, ny, nz);
-        vertex(builder, ax, bottomY, az, u0, vBottom, red, green, blue, nx, ny, nz);
+        int segsX = textured ? Math.max(1, Math.min(cellSize, 4)) : 1;
+        int segsY = 1;
+        if (textured && topY - bottomY > 2.05F) {
+            float tileY = Math.max(1.0F, Math.min(2.0F, cellSize));
+            segsY = Math.max(1, Math.min(16, (int) Math.ceil((topY - bottomY) / tileY)));
+        }
+        float stepX = (bx - ax) / segsX;
+        float stepZ = (bz - az) / segsX;
+        float stepY = (topY - bottomY) / segsY;
+        int quads = 0;
+        for (int sx = 0; sx < segsX; sx++) {
+            float xa = ax + stepX * sx;
+            float za = az + stepZ * sx;
+            float xb = xa + stepX;
+            float zb = za + stepZ;
+            for (int sy = 0; sy < segsY; sy++) {
+                float yTop = topY - stepY * sy;
+                float yBottom = yTop - stepY;
+                vertex(builder, xa, yTop, za, u0, vTop, red, green, blue, nx, 0.0F, nz);
+                vertex(builder, xb, yTop, zb, u1, vTop, red, green, blue, nx, 0.0F, nz);
+                vertex(builder, xb, yBottom, zb, u1, vBottom, red, green, blue, nx, 0.0F, nz);
+                vertex(builder, xa, yBottom, za, u0, vBottom, red, green, blue, nx, 0.0F, nz);
+                quads++;
+            }
+        }
+        return quads;
     }
 
     private static void vertex(
@@ -416,6 +464,12 @@ final class LodRegion {
         int sideRed = 0;
         int sideGreen = 0;
         int sideBlue = 0;
+        int topTintRed = 0;
+        int topTintGreen = 0;
+        int topTintBlue = 0;
+        int sideTintRed = 0;
+        int sideTintGreen = 0;
+        int sideTintBlue = 0;
         int waterRed = 0;
         int waterGreen = 0;
         int waterBlue = 0;
@@ -432,6 +486,8 @@ final class LodRegion {
                 }
                 int top = chunk.topColor[index];
                 int side = chunk.sideColor[index];
+                int tint = chunk.topTint[index];
+                int sideTint = chunk.sideTint[index];
                 if (chunk.isWater(index)) {
                     waterCount++;
                     waterHeightSum += h;
@@ -444,9 +500,15 @@ final class LodRegion {
                     topRed += (top >> 16) & 0xFF;
                     topGreen += (top >> 8) & 0xFF;
                     topBlue += top & 0xFF;
+                    topTintRed += (tint >> 16) & 0xFF;
+                    topTintGreen += (tint >> 8) & 0xFF;
+                    topTintBlue += tint & 0xFF;
                     sideRed += (side >> 16) & 0xFF;
                     sideGreen += (side >> 8) & 0xFF;
                     sideBlue += side & 0xFF;
+                    sideTintRed += (sideTint >> 16) & 0xFF;
+                    sideTintGreen += (sideTint >> 8) & 0xFF;
+                    sideTintBlue += sideTint & 0xFF;
                     if (!haveVisual) {
                         firstTopVisual = chunk.topVisual[index];
                         firstSideVisual = chunk.sideVisual[index];
@@ -464,7 +526,9 @@ final class LodRegion {
             cell.height = waterHeightSum / waterCount;
             int color = ((waterRed / waterCount) << 16) | ((waterGreen / waterCount) << 8) | (waterBlue / waterCount);
             cell.topColor = color;
+            cell.topTint = color;
             cell.sideColor = LodBlockVisuals.darken(color, 0.82F);
+            cell.sideTint = cell.sideColor;
             cell.topVisual = LodBlockVisuals.FLAT;
             cell.sideVisual = LodBlockVisuals.FLAT;
             return cell;
@@ -472,7 +536,9 @@ final class LodRegion {
         cell.water = false;
         cell.height = solidHeightSum / solidCount;
         cell.topColor = ((topRed / solidCount) << 16) | ((topGreen / solidCount) << 8) | (topBlue / solidCount);
+        cell.topTint = ((topTintRed / solidCount) << 16) | ((topTintGreen / solidCount) << 8) | (topTintBlue / solidCount);
         cell.sideColor = ((sideRed / solidCount) << 16) | ((sideGreen / solidCount) << 8) | (sideBlue / solidCount);
+        cell.sideTint = ((sideTintRed / solidCount) << 16) | ((sideTintGreen / solidCount) << 8) | (sideTintBlue / solidCount);
         cell.topVisual = firstTopVisual;
         cell.sideVisual = firstSideVisual;
         return cell;
@@ -482,6 +548,8 @@ final class LodRegion {
         float height;
         int topColor;
         int sideColor;
+        int topTint;
+        int sideTint;
         short topVisual;
         short sideVisual;
         boolean water;

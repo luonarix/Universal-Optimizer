@@ -19,6 +19,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,6 +44,7 @@ final class LodWorldCache {
     private final Set<Long> queued = ConcurrentHashMap.newKeySet();
     private final Set<Long> absent = ConcurrentHashMap.newKeySet();
     private final ConcurrentLinkedQueue<Result> results = new ConcurrentLinkedQueue<>();
+    private final Map<Long, RegionFile> openRegions = new LinkedHashMap<>(16, 0.75F, true);
     private final Thread worker;
     private volatile int generation;
     private volatile boolean running = true;
@@ -63,22 +66,31 @@ final class LodWorldCache {
         return generation;
     }
 
-    boolean request(int chunkX, int chunkZ, int requestGeneration) {
+    /**
+     * Đưa một yêu cầu đọc vào hàng đợi.
+     *
+     * @return 1 nếu đã thêm mới, 0 nếu chunk đã có trong hàng đợi/đã đánh dấu không có,
+     *         -1 nếu hàng đợi đã đầy (nên thử lại sau).
+     */
+    int request(int chunkX, int chunkZ, int requestGeneration) {
         if (!running || requestGeneration != generation) {
-            return false;
+            return 0;
         }
         long key = ChunkPos.asLong(chunkX, chunkZ);
         if (absent.contains(key)) {
-            return false;
+            return 0;
+        }
+        if (queued.contains(key)) {
+            return 0;
         }
         if (queued.size() >= MAX_QUEUE) {
-            return false;
+            return -1;
         }
         if (queued.add(key)) {
             requests.add(new Request(key, chunkX, chunkZ, requestGeneration));
-            return true;
+            return 1;
         }
-        return false;
+        return 0;
     }
 
     Result pollResult() {
@@ -102,6 +114,19 @@ final class LodWorldCache {
         requests.clear();
         queued.clear();
         worker.interrupt();
+    }
+
+    private void closeOpenRegions() {
+        Iterator<Map.Entry<Long, RegionFile>> iterator = openRegions.entrySet().iterator();
+        while (iterator.hasNext()) {
+            RegionFile regionFile = iterator.next().getValue();
+            try {
+                regionFile.close();
+            } catch (Throwable throwable) {
+                // ignore
+            }
+            iterator.remove();
+        }
     }
 
     private void runWorker() {
@@ -132,6 +157,9 @@ final class LodWorldCache {
                 if (batch.isEmpty()) {
                     continue;
                 }
+                while (running && results.size() >= 1024) {
+                    Thread.sleep(10L);
+                }
                 processBatch(batch);
                 for (Request request : batch) {
                     queued.remove(request.key);
@@ -144,6 +172,29 @@ final class LodWorldCache {
                 // Lỗi đọc một vùng không được làm chết luồng nền của cả phiên chơi.
             }
         }
+        closeOpenRegions();
+    }
+
+    private RegionFile openRegion(long regionKey, Path file) throws IOException {
+        RegionFile existing = openRegions.get(regionKey);
+        if (existing != null) {
+            return existing;
+        }
+        if (openRegions.size() >= 16) {
+            Iterator<Map.Entry<Long, RegionFile>> iterator = openRegions.entrySet().iterator();
+            if (iterator.hasNext()) {
+                RegionFile oldest = iterator.next().getValue();
+                iterator.remove();
+                try {
+                    oldest.close();
+                } catch (Throwable throwable) {
+                    // ignore
+                }
+            }
+        }
+        RegionFile opened = new RegionFile(file, regionDir, true);
+        openRegions.put(regionKey, opened);
+        return opened;
     }
 
     private void processBatch(List<Request> batch) {
@@ -168,7 +219,8 @@ final class LodWorldCache {
                 }
                 continue;
             }
-            try (RegionFile regionFile = new RegionFile(file, regionDir, true)) {
+            try {
+                RegionFile regionFile = openRegion(entry.getKey(), file);
                 for (Request request : group) {
                     if (!running || request.generation != generation) {
                         continue;
@@ -177,6 +229,14 @@ final class LodWorldCache {
                 }
             } catch (Throwable throwable) {
                 // Bỏ qua vùng hỏng hoặc đang bị game ghi; sẽ thử lại khi người chơi quay lại.
+                RegionFile broken = openRegions.remove(entry.getKey());
+                if (broken != null) {
+                    try {
+                        broken.close();
+                    } catch (Throwable ignored) {
+                        // ignore
+                    }
+                }
             }
         }
     }
@@ -199,7 +259,7 @@ final class LodWorldCache {
                     return;
                 }
                 Result result = parseChunk(root, request.chunkX, request.chunkZ, request.generation);
-                if (result != null && results.size() < 8192) {
+                if (result != null) {
                     results.add(result);
                 }
             }

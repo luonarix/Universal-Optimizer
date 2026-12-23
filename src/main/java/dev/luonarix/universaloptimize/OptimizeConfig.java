@@ -359,7 +359,7 @@ public final class OptimizeConfig {
         lodNearCellSize = 4;
         lodLevelWidthChunks = 3;
         lodMaxCellSize = 16;
-        lodBlockTextures = false;
+        lodBlockTextures = true;
         lodMaxBuildsPerFrame = 2;
         lodRefreshSeconds = 12;
         fpsStabilizerTarget = 45;

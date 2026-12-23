@@ -70,7 +70,8 @@ Tất cả culling đều có công tắc riêng và có thể tắt bằng `ena
       (mặc định `2`, nhận `1`/`2`/`4`), tăng gấp đôi sau mỗi `lodLevelWidthChunks` chunk (mặc định `4`)
       tới `lodMaxCellSize` (mặc định `16`, nhận `4`/`8`/`16`): gần mượt 2 block/ô, xa chỉ còn 16
       block/ô.
-    - Mặt trên/vách dùng **texture block từ atlas** (`lodBlockTextures`), tô màu biome/map color; tắt
+    - Mặt trên/vách dùng **texture block từ atlas** (`lodBlockTextures`), tô biome tint đúng chỗ và
+      lặp texture theo từng ô (tối đa 4x4 tile mỗi ô) nên không bị kéo giãn thành một mảng màu; tắt
       để dùng màu phẳng nhẹ hơn. Nước, lá, kính và thực vật dùng màu phẳng.
     - **Shader block + hoà sương mờ** (`lodFogBlend`): mở rộng vùng sương của shader tới hết bán kính LoD
       để terrain xa mờ dần vào màu sương đường chân trời thay vì bị cắt ngang.
@@ -80,6 +81,10 @@ Tất cả culling đều có công tắc riêng và có thể tắt bằng `ena
     `RenderSectionManager.renderLayer` bằng reflection, không ghi đè pipeline của Sodium).
   - **Giữ dữ liệu đã dựng trong bộ nhớ** khi chunk bị dỡ (giới hạn ~16.000 chunk, tự tỉa xa dần) nên
     terrain đã thấy vẫn còn khi bay ra ngoài vùng tải.
+  - **Tải gần trước, xa sau**: dữ liệu cột, mesh vùng và yêu cầu đọc file vùng đều quét theo vòng
+    gần -> xa nên terrain quanh người chơi hiện liền mạch trước; ô không có dữ liệu láng giềng không
+    dựng vách giả để tránh các "bức tường" cao đột ngột ở rìa vùng dữ liệu. File vùng đang mở được
+    giữ trong bộ nhớ đệm (tối đa 16 file) để đọc nhanh hơn trên thiết bị di động.
   - **Đọc file thế giới đơn** (`lodLoadWorldCache`, mặc định bật): ở singleplayer, luồng nền đọc các
     chunk đã khám phá từ `region/r.x.z.mca` (Overworld/Nether/End/dimension mod) và trích block mặt trên
     để lấp terrain ngoài render distance của game; kết quả được chuyển sang dữ liệu cột/mesh trên render
@@ -113,8 +118,8 @@ Có thể áp dụng nhanh trong màn hình cấu hình tại tab **Preset, thao
   bán kính thời tiết `2`, chu kỳ vật lý entity nằm yên `5` tick, LoD từ 4 tới 16 chunk (ô gần 4 block,
   tối đa 16 block, dải 3 chunk/cấp), bộ ổn định FPS mục tiêu 50 FPS và culling tối thiểu 45%.
 - **ultra**: giảm sâu hơn nữa các khoảng cách render, particle còn `120`/tick, bán kính thời tiết `1`,
-  LoD từ 3 tới 12 chunk với màu phẳng (tắt texture block), bộ ổn định FPS mục tiêu 45 FPS và culling
-  tối thiểu 30%.
+  LoD từ 3 tới 12 chunk (ô gần 4 block, tối đa 16 block, vẫn bật texture block), bộ ổn định FPS mục
+  tiêu 45 FPS và culling tối thiểu 30%.
 
 ## Cấu hình
 
