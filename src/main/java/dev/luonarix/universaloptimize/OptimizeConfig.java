@@ -93,9 +93,9 @@ public final class OptimizeConfig {
     public static volatile boolean lodEnabled = true;
     /** Trường cũ giữ lại để tương thích cấu hình cũ; luôn đồng bộ với {@link #lodEnabled}. */
     public static volatile boolean lodRenderer = true;
-    /** Bán kính chunk còn render đầy đủ; ngoài bán kính này dùng LoD (2-32). */
+    /** Trường cũ giữ lại để tương thích cấu hình; LoD luôn bắt đầu từ rìa render distance gốc. */
     public static volatile int lodStartChunkDistance = 5;
-    /** Bán kính chunk tối đa cho LoD; 0 = theo render distance của game (0-128). */
+    /** Bán kính chunk riêng cho LoD, độc lập với render distance gốc của game (2-128). */
     public static volatile int lodMaxChunkDistance = 24;
     /** Kích thước ô LoD gần nhất tính bằng block (1, 2 hoặc 4). */
     public static volatile int lodNearCellSize = 2;
@@ -131,7 +131,8 @@ public final class OptimizeConfig {
     public static volatile int fpsStabilizerMinScale = 50;
     /** Thời gian FPS dư ổn định trước khi nới lại culling (ms, 500-10000). */
     public static volatile int fpsStabilizerRecoveryMs = 2500;
-    /** Cho phép bộ ổn định đẩy LoD vào gần hơn khi FPS tụt. */
+    /** Trường cũ giữ tương thích; LoD luôn bắt đầu từ rìa render distance gốc. */
+    @Deprecated
     public static volatile boolean fpsStabilizerAdjustLod = true;
 
     // --- Runtime (không ghi vào file cấu hình) ---
@@ -156,11 +157,10 @@ public final class OptimizeConfig {
         return Math.max(1, Math.min(configured, scaled));
     }
 
-    /** Bán kính chunk bắt đầu LoD sau khi áp dụng điều chỉnh động của FPS stabilizer. */
+    /** Trường cũ: LoD luôn bắt đầu tại rìa render distance thực tế của game. */
+    @Deprecated
     public static int effectiveLodStartChunks() {
-        int configured = clamp(lodStartChunkDistance, 2, 32);
-        int offset = Math.max(0, runtimeLodStartOffset);
-        return Math.max(2, configured - offset);
+        return clamp(lodStartChunkDistance, 2, 32);
     }
 
     public static void load() {
@@ -519,7 +519,9 @@ public final class OptimizeConfig {
                     lodRenderer = flag;
                 }
                 case "lodStartChunkDistance" -> lodStartChunkDistance = clamp(Integer.parseInt(value), 2, 32);
-                case "lodMaxChunkDistance" -> lodMaxChunkDistance = clamp(Integer.parseInt(value), 0, 128);
+                case "lodMaxChunkDistance" -> lodMaxChunkDistance = Integer.parseInt(value) <= 0
+                    ? 24
+                    : clamp(Integer.parseInt(value), 2, 128);
                 case "lodNearCellSize" -> lodNearCellSize = sanitizeNearCellSize(Integer.parseInt(value));
                 case "lodAdaptiveDetail" -> lodAdaptiveDetail = parseBoolean(value);
                 case "lodLevelWidthChunks" -> lodLevelWidthChunks = clamp(Integer.parseInt(value), 2, 16);
@@ -608,7 +610,9 @@ public final class OptimizeConfig {
         lodEnabled = data.lodEnabled != null ? data.lodEnabled : data.lodRenderer;
         lodRenderer = lodEnabled;
         lodStartChunkDistance = clamp(data.lodStartChunkDistance, 2, 32);
-        lodMaxChunkDistance = clamp(data.lodMaxChunkDistance, 0, 128);
+        lodMaxChunkDistance = data.lodMaxChunkDistance <= 0
+            ? 24
+            : clamp(data.lodMaxChunkDistance, 2, 128);
         lodNearCellSize = sanitizeNearCellSize(data.lodNearCellSize);
         lodAdaptiveDetail = data.lodAdaptiveDetail;
         lodLevelWidthChunks = clamp(data.lodLevelWidthChunks, 2, 16);

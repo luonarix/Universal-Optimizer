@@ -41,8 +41,9 @@ import java.util.Set;
 /**
  * LoD (Level of Detail) renderer cho terrain ở xa theo phong cách Distant Horizons.
  *
- * <p>Trong bán kính {@link OptimizeConfig#lodStartChunkDistance} chunk, terrain được render đầy đủ
- * như bình thường. Ngoài bán kính đó, các section chunk đầy đủ bị ẩn khỏi đường vẽ (vanilla qua
+ * <p>Trong bán kính render distance gốc của game, terrain được render đầy đủ như bình thường.
+ * LoD bắt đầu ngay từ rìa render distance đó và kéo ra tới bán kính riêng
+ * {@link OptimizeConfig#lodMaxChunkDistance} chunk. Các section chunk đầy đủ bị ẩn khỏi đường vẽ (vanilla qua
  * {@code LevelRendererMixin}, Sodium qua {@code SodiumRenderSectionManagerMixin}) và được thay bằng
  * mesh LoD đa cấp:</p>
  * <ul>
@@ -81,10 +82,10 @@ public final class LodTerrainRenderer {
     private static volatile int activeCameraChunkX;
     private static volatile int activeCameraChunkZ;
     private static volatile int activeRenderDistanceChunks;
-    private static volatile int activeLodStartChunks = 5;
     private static int dirtyCameraChunkX = Integer.MIN_VALUE;
     private static int dirtyCameraChunkZ = Integer.MIN_VALUE;
     private static int dirtyRenderDistance = -1;
+    private static int dirtyLodRadius = -1;
 
     // Con trỏ quét file vùng theo vòng gần -> xa để terrain gần hiện trước và không quét lại toàn bộ mỗi frame.
     private static int scanGeneration = -1;
@@ -136,6 +137,7 @@ public final class LodTerrainRenderer {
         dirtyCameraChunkX = Integer.MIN_VALUE;
         dirtyCameraChunkZ = Integer.MIN_VALUE;
         dirtyRenderDistance = -1;
+        dirtyLodRadius = -1;
         scanGeneration = -1;
         scanRing = 0;
         scanPos = 0;
@@ -201,10 +203,8 @@ public final class LodTerrainRenderer {
         if (!isActive(level)) {
             return false;
         }
-        int near = OptimizeConfig.effectiveLodStartChunks();
         int renderDistance = actualRenderDistance(minecraft);
-        int threshold = Math.max(near, renderDistance);
-        if (Math.max(Math.abs(chunkX - cameraChunkX), Math.abs(chunkZ - cameraChunkZ)) <= threshold) {
+        if (Math.max(Math.abs(chunkX - cameraChunkX), Math.abs(chunkZ - cameraChunkZ)) <= renderDistance) {
             return false;
         }
         if (isChunkLoadedNow(level, chunkX, chunkZ)) {
@@ -235,8 +235,8 @@ public final class LodTerrainRenderer {
      * Guard khi dựng mesh LoD: bỏ qua mọi ô thuộc chunk đã tải hoặc trong render distance thực tế.
      */
     static boolean shouldRenderLodForChunk(int chunkX, int chunkZ) {
-        int threshold = Math.max(activeLodStartChunks, activeRenderDistanceChunks);
-        if (Math.max(Math.abs(chunkX - activeCameraChunkX), Math.abs(chunkZ - activeCameraChunkZ)) <= threshold) {
+        if (Math.max(Math.abs(chunkX - activeCameraChunkX), Math.abs(chunkZ - activeCameraChunkZ))
+            <= activeRenderDistanceChunks) {
             return false;
         }
         ClientLevel level = activeLevel;
@@ -313,19 +313,11 @@ public final class LodTerrainRenderer {
         int cameraChunkZ = Mth.floor(tickCameraPos.z) >> 4;
         activeCameraChunkX = cameraChunkX;
         activeCameraChunkZ = cameraChunkZ;
-        int near = OptimizeConfig.effectiveLodStartChunks();
-        activeLodStartChunks = near;
         int renderDistance = actualRenderDistance(minecraft);
         activeRenderDistanceChunks = renderDistance;
-        int radius;
-        if (OptimizeConfig.lodMaxChunkDistance > 0) {
-            radius = OptimizeConfig.lodMaxChunkDistance;
-        } else {
-            radius = renderDistance;
-        }
-        radius = Math.max(2, Math.min(128, radius));
+        int radius = Math.max(2, Math.min(128, OptimizeConfig.lodMaxChunkDistance));
         activeRadiusChunks = radius;
-        if (radius <= near) {
+        if (radius <= renderDistance) {
             pendingDiskRequests = 0;
             return;
         }
@@ -353,11 +345,17 @@ public final class LodTerrainRenderer {
             lastFingerprint = fingerprint;
             DIRTY_REGIONS.addAll(REGIONS.keySet());
         }
-        int threshold = Math.max(near, renderDistance);
         if (renderDistance != dirtyRenderDistance) {
             boolean hadRenderDistance = dirtyRenderDistance >= 0;
             dirtyRenderDistance = renderDistance;
             if (hadRenderDistance) {
+                DIRTY_REGIONS.addAll(REGIONS.keySet());
+            }
+        }
+        if (radius != dirtyLodRadius) {
+            boolean hadLodRadius = dirtyLodRadius >= 0;
+            dirtyLodRadius = radius;
+            if (hadLodRadius) {
                 DIRTY_REGIONS.addAll(REGIONS.keySet());
             }
         }
@@ -369,7 +367,7 @@ public final class LodTerrainRenderer {
                 for (LodRegion region : REGIONS.values()) {
                     int minDist = regionChunkDistance(region.regionX, region.regionZ, cameraChunkX, cameraChunkZ);
                     int maxDist = regionMaxChunkDistance(region.regionX, region.regionZ, cameraChunkX, cameraChunkZ);
-                    if (minDist <= threshold + 6 && maxDist >= threshold - 6) {
+                    if (minDist <= renderDistance + 6 && maxDist >= renderDistance - 6) {
                         DIRTY_REGIONS.add(ChunkPos.asLong(region.regionX, region.regionZ));
                     }
                 }
@@ -384,7 +382,7 @@ public final class LodTerrainRenderer {
                 minecraft,
                 cameraChunkX,
                 cameraChunkZ,
-                near + 1,
+                renderDistance + 1,
                 loadedScanRadius,
                 maxBuilds,
                 refreshMs,
@@ -421,7 +419,7 @@ public final class LodTerrainRenderer {
             }
 
             // 3. Yêu cầu đọc nền các chunk ngoài render distance thực tế theo vòng gần -> xa.
-            int minDiskRing = Math.max(near + 1, renderDistance + 1);
+            int minDiskRing = renderDistance + 1;
             if (scanGeneration != worldCacheGeneration
                 || scanCameraChunkX != cameraChunkX
                 || scanCameraChunkZ != cameraChunkZ
@@ -522,7 +520,7 @@ public final class LodTerrainRenderer {
                         regionZ,
                         cameraChunkX,
                         cameraChunkZ,
-                        near,
+                        renderDistance,
                         radius,
                         textures,
                         walls,
@@ -568,7 +566,6 @@ public final class LodTerrainRenderer {
         double cameraZ = cameraPos.z;
         int cameraChunkX = Mth.floor(cameraX) >> 4;
         int cameraChunkZ = Mth.floor(cameraZ) >> 4;
-        int near = OptimizeConfig.effectiveLodStartChunks();
         int renderDistance = actualRenderDistance(minecraft);
         int radius = activeRadiusChunks;
         if (radius <= 0) {
@@ -578,7 +575,7 @@ public final class LodTerrainRenderer {
             lastRenderedQuads = 0;
             return;
         }
-        int threshold = Math.max(near, renderDistance);
+        int threshold = renderDistance;
 
         // Chỉ vẽ các VBO đã dựng sẵn từ tick(); tuyệt đối không dựng mesh trong render().
         int renderedRegions = 0;
@@ -769,7 +766,7 @@ public final class LodTerrainRenderer {
         int centerDistance = Math.max(Math.abs(centerChunkX - cameraChunkX), Math.abs(centerChunkZ - cameraChunkZ));
         int cellSize = LodRegion.cellSizeForDistance(centerDistance, near);
         int regionFingerprint = LodRegion.configFingerprint(cellSize, near, radius, textures, walls);
-        int vanillaThreshold = Math.max(near, activeRenderDistanceChunks);
+        int vanillaThreshold = activeRenderDistanceChunks;
         if (regionMaxChunkDistance(regionX, regionZ, cameraChunkX, cameraChunkZ) <= vanillaThreshold) {
             DIRTY_REGIONS.remove(key);
             LodRegion removed = REGIONS.remove(key);

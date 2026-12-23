@@ -61,9 +61,9 @@ public final class F3StatusOverlay {
                 + " particle=" + OptimizeConfig.particleCullDistance
                 + " cap=" + OptimizeConfig.maxParticlesPerTick + "t",
             "LoD=" + onOff(OptimizeConfig.lodEnabled)
-                + " start=" + OptimizeConfig.effectiveLodStartChunks() + "/" + OptimizeConfig.lodStartChunkDistance
-                + " far=" + (OptimizeConfig.lodMaxChunkDistance == 0 ? "RD" : OptimizeConfig.lodMaxChunkDistance)
-                + (OptimizeConfig.lodMaxChunkDistance == 0 ? "" : " (drawn " + LodTerrainRenderer.activeRadiusChunks + ")")
+                + " start=RD edge"
+                + " far=" + OptimizeConfig.lodMaxChunkDistance
+                + " (drawn " + LodTerrainRenderer.activeRadiusChunks + ")"
                 + " cells=" + OptimizeConfig.lodNearCellSize + "-" + OptimizeConfig.lodMaxCellSize
                 + " walls=" + onOff(OptimizeConfig.lodVerticalWalls)
                 + " tex=" + onOff(OptimizeConfig.lodBlockTextures)
@@ -78,7 +78,6 @@ public final class F3StatusOverlay {
             "FPS stab=" + onOff(OptimizeConfig.fpsStabilizer)
                 + " target=" + OptimizeConfig.fpsStabilizerTarget
                 + " scale=" + Math.round(OptimizeConfig.runtimeDistanceScale * 100.0F) + "%"
-                + " lod-" + OptimizeConfig.runtimeLodStartOffset
                 + " now=" + Math.round(FpsStabilizer.smoothedFps) + "fps",
             "Skipped: idleBE=" + OptimizeStats.idleTicksSkipped.sum()
                 + " idleEntity=" + OptimizeStats.idleEntityTicksSkipped.sum()

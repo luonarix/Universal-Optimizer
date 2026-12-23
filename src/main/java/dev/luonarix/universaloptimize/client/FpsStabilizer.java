@@ -9,8 +9,8 @@ import net.minecraft.client.Minecraft;
  *
  * <p>Đo thời gian giữa các frame ở render thread, làm mượt theo EMA và quyết định mỗi 200 ms.
  * Khi FPS tụt dưới mục tiêu, culling entity/particle/BER bị siết theo hệ số
- * {@link OptimizeConfig#runtimeDistanceScale} và LoD được đẩy vào gần hơn qua
- * {@link OptimizeConfig#runtimeLodStartOffset}. Khi FPS dư ổn định, các giá trị được nới lại từ từ.
+ * {@link OptimizeConfig#runtimeDistanceScale}. Khi FPS dư ổn định, các giá trị được nới lại từ từ.
+ * Điểm bắt đầu LoD luôn cố định tại rìa render distance gốc nên không bị dịch chuyển.
  * Cách này không đổi render distance của game nên không gây reload chunk hay khựng màn hình.</p>
  */
 public final class FpsStabilizer {
@@ -50,18 +50,9 @@ public final class FpsStabilizer {
             return;
         }
 
-        boolean lodActive = OptimizeConfig.enabled && OptimizeConfig.lodEnabled;
-        int renderDistance = Math.max(2, minecraft.options.getEffectiveRenderDistance());
-        int configuredStart = Math.max(2, Math.min(32, OptimizeConfig.lodStartChunkDistance));
-        int maxLodOffset = lodActive && OptimizeConfig.fpsStabilizerAdjustLod
-            ? Math.max(0, configuredStart - renderDistance)
-            : 0;
-        if (!lodActive || !OptimizeConfig.fpsStabilizerAdjustLod) {
-            if (OptimizeConfig.runtimeLodStartOffset != 0) {
-                OptimizeConfig.runtimeLodStartOffset = 0;
-            }
-        } else if (OptimizeConfig.runtimeLodStartOffset > maxLodOffset) {
-            OptimizeConfig.runtimeLodStartOffset = maxLodOffset;
+        // LoD luôn bắt đầu từ rìa render distance gốc nên không đẩy điểm bắt đầu LoD vào gần hơn.
+        if (OptimizeConfig.runtimeLodStartOffset != 0) {
+            OptimizeConfig.runtimeLodStartOffset = 0;
         }
 
         long now = System.nanoTime();
@@ -100,11 +91,6 @@ public final class FpsStabilizer {
         double targetFrameMs = 1000.0 / targetFps;
         float minScale = Math.max(20, Math.min(100, OptimizeConfig.fpsStabilizerMinScale)) / 100.0F;
         float scale = OptimizeConfig.runtimeDistanceScale;
-        int offset = lodActive ? Math.min(OptimizeConfig.runtimeLodStartOffset, maxLodOffset) : 0;
-        int maxOffset = maxLodOffset;
-        if (offset != OptimizeConfig.runtimeLodStartOffset) {
-            OptimizeConfig.runtimeLodStartOffset = offset;
-        }
 
         if (emaFrameMs > targetFrameMs * 1.06) {
             highSinceNanos = 0L;
@@ -116,13 +102,8 @@ public final class FpsStabilizer {
                     scale = Math.max(minScale, scale - SCALE_STEP_DOWN);
                     changed = true;
                 }
-                if (offset < maxOffset) {
-                    offset++;
-                    changed = true;
-                }
                 if (changed) {
                     OptimizeConfig.runtimeDistanceScale = scale;
-                    OptimizeConfig.runtimeLodStartOffset = offset;
                     OptimizeStats.fpsStabilizerReductions.increment();
                 }
             }
@@ -142,13 +123,8 @@ public final class FpsStabilizer {
                     scale = Math.min(1.0F, scale + SCALE_STEP_UP);
                     changed = true;
                 }
-                if (offset > 0 && scale >= 0.999F) {
-                    offset--;
-                    changed = true;
-                }
                 if (changed) {
                     OptimizeConfig.runtimeDistanceScale = scale;
-                    OptimizeConfig.runtimeLodStartOffset = offset;
                 }
                 highSinceNanos = now;
             }

@@ -356,28 +356,14 @@ public final class UniversalOptimizeConfigScreen {
             .build());
 
         lod.addEntry(entries.startIntSlider(
-                new TranslatableComponent("universaloptimize.config.lodStartChunkDistance"),
-                OptimizeConfig.lodStartChunkDistance,
-                2,
-                32
-            )
-            .setDefaultValue(5)
-            .setTooltip(new TranslatableComponent("universaloptimize.config.lodStartChunkDistance.tooltip"))
-            .setTextGetter(value -> new TextComponent(value + " chunk"))
-            .setSaveConsumer(value -> OptimizeConfig.lodStartChunkDistance = value)
-            .build());
-
-        lod.addEntry(entries.startIntSlider(
                 new TranslatableComponent("universaloptimize.config.lodMaxChunkDistance"),
                 OptimizeConfig.lodMaxChunkDistance,
-                0,
+                2,
                 128
             )
             .setDefaultValue(24)
             .setTooltip(new TranslatableComponent("universaloptimize.config.lodMaxChunkDistance.tooltip"))
-            .setTextGetter(value -> value == 0
-                ? new TranslatableComponent("universaloptimize.config.lodMaxChunkDistance.follow")
-                : new TextComponent(value + " chunk"))
+            .setTextGetter(value -> new TextComponent(value + " chunk"))
             .setSaveConsumer(value -> OptimizeConfig.lodMaxChunkDistance = value)
             .build());
 
@@ -552,15 +538,6 @@ public final class UniversalOptimizeConfigScreen {
             .setTooltip(new TranslatableComponent("universaloptimize.config.fpsStabilizerRecoveryMs.tooltip"))
             .setTextGetter(value -> new TextComponent(value + " ms"))
             .setSaveConsumer(value -> OptimizeConfig.fpsStabilizerRecoveryMs = value)
-            .build());
-
-        lod.addEntry(entries.startBooleanToggle(
-                new TranslatableComponent("universaloptimize.config.fpsStabilizerAdjustLod"),
-                OptimizeConfig.fpsStabilizerAdjustLod
-            )
-            .setDefaultValue(true)
-            .setTooltip(new TranslatableComponent("universaloptimize.config.fpsStabilizerAdjustLod.tooltip"))
-            .setSaveConsumer(value -> OptimizeConfig.fpsStabilizerAdjustLod = value)
             .build());
 
         ConfigCategory actions = builder.getOrCreateCategory(new TranslatableComponent("universaloptimize.config.category.actions"));

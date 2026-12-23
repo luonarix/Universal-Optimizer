@@ -63,10 +63,10 @@ Tất cả culling đều có công tắc riêng và có thể tắt bằng `ena
   - **Guard bắt buộc:** LoD không bao giờ ẩn hay vẽ đè section/chunk vanilla đã được tải hoặc còn nằm
     trong render distance thực tế của game (`options.getEffectiveRenderDistance()`). Section vanilla
     chỉ bị ẩn khi nằm ngoài render distance thực tế, chunk chưa tải và vùng LoD tương ứng đã dựng xong.
-  - Chunk trong bán kính `lodStartChunkDistance` (mặc định `5` chunk) và toàn bộ render distance thực tế
-    luôn render đầy đủ như bình thường. Chỉ ngoài render distance thực tế tới `lodMaxChunkDistance`
-    (mặc định `24` chunk, `0` = theo render distance của game; tối đa `128`) terrain mới dùng mesh LoD
-    đa cấp, **không còn các quad heightmap rời rạc**:
+  - **Khoảng cách LoD riêng:** toàn bộ render distance thực tế luôn render đầy đủ như bình thường; LoD
+    bắt đầu ngay từ rìa render distance đó và kéo ra tới bán kính `lodMaxChunkDistance` (mặc định `24`
+    chunk, `2-128`, độc lập hoàn toàn với render distance gốc của game). Terrain ngoài render distance
+    dùng mesh LoD đa cấp, **không còn các quad heightmap rời rạc**:
     - Mỗi chunk lưu dữ liệu **16x16 cột**: độ cao mặt trên, màu mặt trên (đã gồm biome tint), màu vách,
       sprite texture atlas cho mặt trên/vách và cờ chất lỏng. Cột lấy đúng block mặt trên (đã sửa lỗi
       lệch 1 block của bản cũ), nước/lava có mặt riêng thấp hơn 0.1 block.
@@ -111,7 +111,7 @@ Tất cả culling đều có công tắc riêng và có thể tắt bằng `ena
     khoảng 0.4 giây khi FPS tụt).
   - Khi FPS dưới `fpsStabilizerTarget` (mặc định `55`): tự động siết khoảng cách culling entity,
     particle, BER, nameplate, glint, shadow theo hệ số `runtimeDistanceScale` (tối thiểu
-    `fpsStabilizerMinScale`%, mặc định `50%`) và đẩy LoD vào gần hơn tối đa tới 2 chunk render đầy đủ.
+    `fpsStabilizerMinScale`%, mặc định `50%`).
   - Khi FPS dư trên mục tiêu liên tục `fpsStabilizerRecoveryMs` (mặc định `2500 ms`), nới lại từ từ.
   - Không sửa render distance của game, không reload chunk, không ghi đè cấu hình người dùng.
 
@@ -121,14 +121,14 @@ Có thể áp dụng nhanh trong màn hình cấu hình tại tab **Preset, thao
 **Áp dụng** của preset `balanced`, `aggressive` hoặc `ultra`:
 
 - **balanced** (mặc định): các giá trị an toàn nêu trên, `fastWeather=false`, LoD kiểu Distant Horizons
-  từ 5 tới 24 chunk (ô gần 2 block, tối đa 16 block, bật vách/texture/fog/đọc file thế giới), bộ ổn định
-  FPS mục tiêu 55 FPS và culling tối thiểu 50%.
+  từ rìa render distance gốc tới bán kính riêng 24 chunk (ô gần 2 block, tối đa 16 block, bật
+  vách/texture/fog/đọc file thế giới), bộ ổn định FPS mục tiêu 55 FPS và culling tối thiểu 50%.
 - **aggressive**: giảm khoảng cách render/culling, particle còn `150`/tick, `fastWeather=true`,
-  bán kính thời tiết `2`, chu kỳ vật lý entity nằm yên `5` tick, LoD từ 4 tới 16 chunk (ô gần 4 block,
-  tối đa 16 block, dải 3 chunk/cấp), bộ ổn định FPS mục tiêu 50 FPS và culling tối thiểu 45%.
+  bán kính thời tiết `2`, chu kỳ vật lý entity nằm yên `5` tick, bán kính LoD riêng 16 chunk (ô gần
+  4 block, tối đa 16 block, dải 3 chunk/cấp), bộ ổn định FPS mục tiêu 50 FPS và culling tối thiểu 45%.
 - **ultra**: giảm sâu hơn nữa các khoảng cách render, particle còn `120`/tick, bán kính thời tiết `1`,
-  LoD từ 3 tới 12 chunk (ô gần 4 block, tối đa 16 block, vẫn bật texture block), bộ ổn định FPS mục
-  tiêu 45 FPS và culling tối thiểu 30%.
+  bán kính LoD riêng 12 chunk (ô gần 4 block, tối đa 16 block, vẫn bật texture block), bộ ổn định FPS
+  mục tiêu 45 FPS và culling tối thiểu 30%.
 
 ## Cấu hình
 
@@ -166,8 +166,8 @@ màn hình cấu hình; mod không đăng ký lệnh `/universaloptimize` nữa.
 | `fastWeather` | `false` | Giảm bán kính quét cột mưa/tuyết |
 | `fastWeatherRadius` | `3` | Bán kính quét thời tiết khi bật fastWeather (1-10) |
 | `lodEnabled` | `true` | Công tắc bật/tắt LoD độc lập (trường cũ `lodRenderer` được đồng bộ) |
-| `lodStartChunkDistance` | `5` | Bán kính chunk render đầy đủ trước khi dùng LoD (2-32) |
-| `lodMaxChunkDistance` | `24` | Bán kính chunk tối đa cho LoD; 0 = theo render distance của game (0-128) |
+| `lodStartChunkDistance` | `5` | Trường cũ giữ tương thích; LoD luôn bắt đầu từ rìa render distance gốc |
+| `lodMaxChunkDistance` | `24` | Bán kính render LoD riêng, độc lập render distance gốc (2-128) |
 | `lodNearCellSize` | `2` | Kích thước ô LoD gần nhất, block (1/2/4) |
 | `lodAdaptiveDetail` | `true` | Tự tăng gấp đôi kích thước ô LoD theo khoảng cách |
 | `lodLevelWidthChunks` | `4` | Số chunk mỗi dải khoảng cách trước khi tăng kích thước ô (2-16) |
@@ -184,7 +184,7 @@ màn hình cấu hình; mod không đăng ký lệnh `/universaloptimize` nữa.
 | `fpsStabilizerTarget` | `55` | Mục tiêu FPS tối thiểu (20-240) |
 | `fpsStabilizerMinScale` | `50` | Tỉ lệ culling tối thiểu khi FPS thấp (20-100%) |
 | `fpsStabilizerRecoveryMs` | `2500` | Thời gian FPS dư trước khi nới lại (500-10000 ms) |
-| `fpsStabilizerAdjustLod` | `true` | Cho phép bộ ổn định đẩy LoD vào gần hơn |
+| `fpsStabilizerAdjustLod` | `true` | Trường cũ giữ tương thích; LoD luôn bắt đầu từ rìa render distance gốc |
 
 ## Thao tác trong màn hình cấu hình
 
