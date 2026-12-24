@@ -5,7 +5,6 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Matrix4f;
-import com.mojang.math.Vector3f;
 import dev.luonarix.universaloptimize.OptimizeConfig;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.world.level.ChunkPos;
@@ -81,12 +80,15 @@ final class LodRegion {
         if (buffer == null) {
             return;
         }
+        // Dùng multiplyWithTranslation (post-multiply) thay vì translate(): translate() của
+        // Matrix4f chỉ cộng thẳng vào cột dịch nên offset sẽ nằm trong view space và trôi
+        // theo góc nhìn. Ở đây offset phải được xoay theo pose của camera giống terrain gốc.
         Matrix4f matrix = new Matrix4f(poseMatrix);
-        matrix.translate(new Vector3f(
+        matrix.multiplyWithTranslation(
             (float) (regionX * REGION_BLOCKS - cameraX),
             (float) (-cameraY),
             (float) (regionZ * REGION_BLOCKS - cameraZ)
-        ));
+        );
         buffer.drawWithShader(matrix, projectionMatrix, shader);
     }
 
