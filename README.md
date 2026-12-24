@@ -91,10 +91,13 @@ Tất cả culling đều có công tắc riêng và có thể tắt bằng `ena
     gần -> xa nên terrain quanh người chơi hiện liền mạch trước; ô không có dữ liệu láng giềng không
     dựng vách giả để tránh các "bức tường" cao đột ngột ở rìa vùng dữ liệu. File vùng đang mở được
     giữ trong bộ nhớ đệm (tối đa 16 file) để đọc nhanh hơn trên thiết bị di động.
-  - **Đọc file thế giới đơn** (`lodLoadWorldCache`, mặc định bật): ở singleplayer, luồng nền đọc các
-    chunk đã khám phá từ `region/r.x.z.mca` (Overworld/Nether/End/dimension mod) và trích block mặt trên
-    để lấp terrain ngoài render distance của game; kết quả được chuyển sang dữ liệu cột/mesh trên render
-    thread có ngân sách mỗi frame. Ở multiplayer không đọc file, chỉ dùng dữ liệu chunk đã tải/đã thấy.
+  - **Đọc file thế giới đơn** (`lodLoadWorldCache`, mặc định bật): ở singleplayer, một nhóm luồng nền
+    đọc các chunk đã khám phá từ `region/r.x.z.mca` (Overworld/Nether/End/dimension mod) và trích block
+    mặt trên để lấp terrain ngoài render distance của game; kết quả được chuyển sang dữ liệu cột/mesh
+    trên render thread có ngân sách mỗi frame. Số luồng do `lodWorkerThreads` quyết định (mặc định `0`
+    = tự động dùng nửa số nhân CPU, giới hạn `1-4`; có thể đặt `1-8`), mỗi luồng tự giữ bộ đệm
+    `RegionFile` riêng nên không chia sẻ handle giữa các luồng. Ở multiplayer không đọc file, chỉ dùng
+    dữ liệu chunk đã tải/đã thấy.
   - **Tách khỏi render():** toàn bộ cập nhật cache, đọc file vùng và dựng mesh VBO chạy trong tick
     client (có ngân sách), còn `render()` chỉ frustum-cull và vẽ các VBO đã dựng sẵn. Mỗi tick dựng tối đa
     `lodMaxBuildsPerFrame` cột chunk (mặc định `4`) và `lodMaxMeshBuildsPerTick` mesh vùng (mặc định `2`,
@@ -176,6 +179,7 @@ màn hình cấu hình; mod không đăng ký lệnh `/universaloptimize` nữa.
 | `lodBlockTextures` | `true` | Dùng texture block từ atlas cho mặt trên/vách LoD |
 | `lodFogBlend` | `true` | Hoà LoD xa vào màu sương mờ theo khoảng cách |
 | `lodLoadWorldCache` | `true` | Đọc chunk đã khám phá từ file vùng ở thế giới đơn (luồng nền) |
+| `lodWorkerThreads` | `0` | Số luồng nền đọc file vùng cho LoD (1-8); 0 = tự động (nửa số nhân CPU, 1-4) |
 | `lodRefreshSeconds` | `8` | Chu kỳ làm mới dữ liệu cột chunk đang tải (giây); 0 = chỉ dựng khi vào vùng |
 | `lodMaxBuildsPerFrame` | `4` | Ngân sách cập nhật dữ liệu cột chunk mỗi tick (1-16) |
 | `lodMaxMeshBuildsPerTick` | `2` | Ngân sách dựng mesh vùng LoD mỗi tick (1-8) |

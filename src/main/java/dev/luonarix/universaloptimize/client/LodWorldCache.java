@@ -1,5 +1,6 @@
 package dev.luonarix.universaloptimize.client;
 
+import dev.luonarix.universaloptimize.OptimizeConfig;
 import net.minecraft.core.Registry;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -38,28 +39,45 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 final class LodWorldCache {
     private static final int MAX_QUEUE = 8192;
     private static final int BATCH_SIZE = 16;
+    private static final int MAX_OPEN_REGIONS = 16;
 
     private final Path regionDir;
     private final ConcurrentLinkedQueue<Request> requests = new ConcurrentLinkedQueue<>();
     private final Set<Long> queued = ConcurrentHashMap.newKeySet();
     private final Set<Long> absent = ConcurrentHashMap.newKeySet();
     private final ConcurrentLinkedQueue<Result> results = new ConcurrentLinkedQueue<>();
-    private final Map<Long, RegionFile> openRegions = new LinkedHashMap<>(16, 0.75F, true);
-    private final Thread worker;
+    private final List<Thread> workers = new ArrayList<>();
     private volatile int generation;
     private volatile boolean running = true;
 
     LodWorldCache(Path regionDir) {
         this.regionDir = regionDir;
-        this.worker = new Thread(this::runWorker, "UniversalOptimize-LoD-Cache");
-        this.worker.setDaemon(true);
-        this.worker.start();
+        int threads = resolveWorkerCount();
+        for (int i = 0; i < threads; i++) {
+            Thread worker = new Thread(
+                this::runWorker,
+                "UniversalOptimize-LoD-Cache-" + (i + 1)
+            );
+            worker.setDaemon(true);
+            workers.add(worker);
+            worker.start();
+        }
+    }
+
+    static int resolveWorkerCount() {
+        int configured = OptimizeConfig.lodWorkerThreads;
+        if (configured > 0) {
+            return Math.max(1, Math.min(8, configured));
+        }
+        int cores = Runtime.getRuntime().availableProcessors();
+        return Math.max(1, Math.min(4, Math.max(1, cores) / 2));
     }
 
     synchronized void beginGeneration(int newGeneration) {
         generation = newGeneration;
         requests.clear();
         queued.clear();
+        results.clear();
     }
 
     synchronized int generation() {
@@ -117,10 +135,66 @@ final class LodWorldCache {
         running = false;
         requests.clear();
         queued.clear();
-        worker.interrupt();
+        results.clear();
+        for (Thread worker : workers) {
+            worker.interrupt();
+        }
     }
 
-    private void closeOpenRegions() {
+    private void runWorker() {
+        Map<Long, RegionFile> openRegions = new LinkedHashMap<>(16, 0.75F, true);
+        try {
+            while (running) {
+                try {
+                    Request first = requests.poll();
+                    if (first == null) {
+                        Thread.sleep(25L);
+                        continue;
+                    }
+                    List<Request> batch = new ArrayList<>(BATCH_SIZE);
+                    if (first.generation == generation) {
+                        batch.add(first);
+                    } else {
+                        queued.remove(first.key);
+                    }
+                    for (int i = 1; i < BATCH_SIZE; i++) {
+                        Request next = requests.poll();
+                        if (next == null) {
+                            break;
+                        }
+                        if (next.generation == generation) {
+                            batch.add(next);
+                        } else {
+                            queued.remove(next.key);
+                        }
+                    }
+                    if (batch.isEmpty()) {
+                        continue;
+                    }
+                    while (running && results.size() >= 1024) {
+                        Thread.sleep(10L);
+                    }
+                    if (!running) {
+                        break;
+                    }
+                    processBatch(batch, openRegions);
+                    for (Request request : batch) {
+                        queued.remove(request.key);
+                    }
+                } catch (InterruptedException interrupted) {
+                    if (!running) {
+                        break;
+                    }
+                } catch (Throwable throwable) {
+                    // Lỗi đọc một vùng không được làm chết luồng nền của cả phiên chơi.
+                }
+            }
+        } finally {
+            closeOpenRegions(openRegions);
+        }
+    }
+
+    private static void closeOpenRegions(Map<Long, RegionFile> openRegions) {
         Iterator<Map.Entry<Long, RegionFile>> iterator = openRegions.entrySet().iterator();
         while (iterator.hasNext()) {
             RegionFile regionFile = iterator.next().getValue();
@@ -133,58 +207,16 @@ final class LodWorldCache {
         }
     }
 
-    private void runWorker() {
-        while (running) {
-            try {
-                Request first = requests.poll();
-                if (first == null) {
-                    Thread.sleep(25L);
-                    continue;
-                }
-                List<Request> batch = new ArrayList<>(BATCH_SIZE);
-                if (first.generation == generation) {
-                    batch.add(first);
-                } else {
-                    queued.remove(first.key);
-                }
-                for (int i = 1; i < BATCH_SIZE; i++) {
-                    Request next = requests.poll();
-                    if (next == null) {
-                        break;
-                    }
-                    if (next.generation == generation) {
-                        batch.add(next);
-                    } else {
-                        queued.remove(next.key);
-                    }
-                }
-                if (batch.isEmpty()) {
-                    continue;
-                }
-                while (running && results.size() >= 1024) {
-                    Thread.sleep(10L);
-                }
-                processBatch(batch);
-                for (Request request : batch) {
-                    queued.remove(request.key);
-                }
-            } catch (InterruptedException interrupted) {
-                if (!running) {
-                    return;
-                }
-            } catch (Throwable throwable) {
-                // Lỗi đọc một vùng không được làm chết luồng nền của cả phiên chơi.
-            }
-        }
-        closeOpenRegions();
-    }
-
-    private RegionFile openRegion(long regionKey, Path file) throws IOException {
+    private RegionFile openRegion(
+        Map<Long, RegionFile> openRegions,
+        long regionKey,
+        Path file
+    ) throws IOException {
         RegionFile existing = openRegions.get(regionKey);
         if (existing != null) {
             return existing;
         }
-        if (openRegions.size() >= 16) {
+        if (openRegions.size() >= MAX_OPEN_REGIONS) {
             Iterator<Map.Entry<Long, RegionFile>> iterator = openRegions.entrySet().iterator();
             if (iterator.hasNext()) {
                 RegionFile oldest = iterator.next().getValue();
@@ -201,7 +233,7 @@ final class LodWorldCache {
         return opened;
     }
 
-    private void processBatch(List<Request> batch) {
+    private void processBatch(List<Request> batch, Map<Long, RegionFile> openRegions) {
         Map<Long, List<Request>> byRegion = new HashMap<>();
         for (Request request : batch) {
             if (request.generation != generation) {
@@ -219,12 +251,12 @@ final class LodWorldCache {
             List<Request> group = entry.getValue();
             if (!Files.isRegularFile(file)) {
                 for (Request request : group) {
-                    absent.add(request.key);
+                    markAbsent(request);
                 }
                 continue;
             }
             try {
-                RegionFile regionFile = openRegion(entry.getKey(), file);
+                RegionFile regionFile = openRegion(openRegions, entry.getKey(), file);
                 for (Request request : group) {
                     if (!running || request.generation != generation) {
                         continue;
@@ -245,31 +277,37 @@ final class LodWorldCache {
         }
     }
 
+    private void markAbsent(Request request) {
+        if (running && request.generation == generation) {
+            absent.add(request.key);
+        }
+    }
+
     private void readChunk(RegionFile regionFile, Request request) {
         ChunkPos pos = new ChunkPos(request.chunkX, request.chunkZ);
         try {
             if (!regionFile.hasChunk(pos)) {
-                absent.add(request.key);
+                markAbsent(request);
                 return;
             }
             try (DataInputStream input = regionFile.getChunkDataInputStream(pos)) {
                 if (input == null) {
-                    absent.add(request.key);
+                    markAbsent(request);
                     return;
                 }
                 CompoundTag root = NbtIo.read(input);
                 if (root == null) {
-                    absent.add(request.key);
+                    markAbsent(request);
                     return;
                 }
                 Result result = parseChunk(root, request.chunkX, request.chunkZ, request.generation);
-                if (result != null) {
+                if (result != null && running && request.generation == generation) {
                     results.add(result);
                 }
             }
         } catch (IOException | RuntimeException exception) {
             // Chunk đơn lẻ lỗi hoặc hỏng: đánh dấu bỏ qua để không đọc lại mỗi frame.
-            absent.add(request.key);
+            markAbsent(request);
         }
     }
 

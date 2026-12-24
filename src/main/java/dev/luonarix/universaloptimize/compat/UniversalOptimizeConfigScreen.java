@@ -449,6 +449,20 @@ public final class UniversalOptimizeConfigScreen {
             .build());
 
         lod.addEntry(entries.startIntSlider(
+                new TranslatableComponent("universaloptimize.config.lodWorkerThreads"),
+                OptimizeConfig.lodWorkerThreads,
+                0,
+                8
+            )
+            .setDefaultValue(0)
+            .setTooltip(new TranslatableComponent("universaloptimize.config.lodWorkerThreads.tooltip"))
+            .setTextGetter(value -> value == 0
+                ? new TranslatableComponent("universaloptimize.config.lodWorkerThreads.auto")
+                : new TextComponent(value + " " + new TranslatableComponent("universaloptimize.config.lodWorkerThreads.threads")))
+            .setSaveConsumer(value -> OptimizeConfig.lodWorkerThreads = value)
+            .build());
+
+        lod.addEntry(entries.startIntSlider(
                 new TranslatableComponent("universaloptimize.config.lodRefreshSeconds"),
                 OptimizeConfig.lodRefreshSeconds,
                 0,

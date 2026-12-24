@@ -113,6 +113,8 @@ public final class OptimizeConfig {
     public static volatile boolean lodFogBlend = true;
     /** Đọc dữ liệu chunk đã khám phá từ file vùng (region) của thế giới đơn để mở rộng LoD ngoài render distance. */
     public static volatile boolean lodLoadWorldCache = true;
+    /** Số luồng nền đọc file vùng cho LoD (1-8); 0 = tự động (nửa số core, giới hạn 1-4). */
+    public static volatile int lodWorkerThreads = 0;
     /** Chu kỳ làm mới dữ liệu LoD của chunk đang tải (giây); 0 = chỉ dựng một lần khi vào vùng. */
     public static volatile int lodRefreshSeconds = 8;
     /** Số lượt dựng dữ liệu cột LoD tối đa mỗi tick (1-16). */
@@ -220,6 +222,7 @@ public final class OptimizeConfig {
         data.lodBlockTextures = lodBlockTextures;
         data.lodFogBlend = lodFogBlend;
         data.lodLoadWorldCache = lodLoadWorldCache;
+        data.lodWorkerThreads = lodWorkerThreads;
         data.lodRefreshSeconds = lodRefreshSeconds;
         data.lodMaxBuildsPerFrame = lodMaxBuildsPerFrame;
         data.lodOtherDimensions = lodOtherDimensions;
@@ -303,6 +306,7 @@ public final class OptimizeConfig {
         lodBlockTextures = true;
         lodFogBlend = true;
         lodLoadWorldCache = true;
+        lodWorkerThreads = 0;
         lodRefreshSeconds = 8;
         lodMaxBuildsPerFrame = 4;
         lodMaxMeshBuildsPerTick = 2;
@@ -415,6 +419,7 @@ public final class OptimizeConfig {
             + ", lodBlockTextures=" + lodBlockTextures
             + ", lodFogBlend=" + lodFogBlend
             + ", lodLoadWorldCache=" + lodLoadWorldCache
+            + ", lodWorkerThreads=" + lodWorkerThreads
             + ", lodRefreshSeconds=" + lodRefreshSeconds
             + ", lodMaxBuildsPerFrame=" + lodMaxBuildsPerFrame
             + ", lodMaxMeshBuildsPerTick=" + lodMaxMeshBuildsPerTick
@@ -466,6 +471,7 @@ public final class OptimizeConfig {
             "lodBlockTextures",
             "lodFogBlend",
             "lodLoadWorldCache",
+            "lodWorkerThreads",
             "lodRefreshSeconds",
             "lodMaxBuildsPerFrame",
             "lodMaxMeshBuildsPerTick",
@@ -530,6 +536,7 @@ public final class OptimizeConfig {
                 case "lodBlockTextures" -> lodBlockTextures = parseBoolean(value);
                 case "lodFogBlend" -> lodFogBlend = parseBoolean(value);
                 case "lodLoadWorldCache" -> lodLoadWorldCache = parseBoolean(value);
+                case "lodWorkerThreads" -> lodWorkerThreads = clamp(Integer.parseInt(value), 0, 8);
                 case "lodRefreshSeconds" -> lodRefreshSeconds = clamp(Integer.parseInt(value), 0, 60);
                 case "lodMaxBuildsPerFrame" -> lodMaxBuildsPerFrame = clamp(Integer.parseInt(value), 1, 16);
                 case "lodMaxMeshBuildsPerTick" -> lodMaxMeshBuildsPerTick = clamp(Integer.parseInt(value), 1, 8);
@@ -621,6 +628,7 @@ public final class OptimizeConfig {
         lodBlockTextures = data.lodBlockTextures;
         lodFogBlend = data.lodFogBlend;
         lodLoadWorldCache = data.lodLoadWorldCache;
+        lodWorkerThreads = clamp(data.lodWorkerThreads, 0, 8);
         lodRefreshSeconds = clamp(data.lodRefreshSeconds, 0, 60);
         lodMaxBuildsPerFrame = clamp(data.lodMaxBuildsPerFrame, 1, 16);
         lodMaxMeshBuildsPerTick = clamp(data.lodMaxMeshBuildsPerTick, 1, 8);
@@ -672,6 +680,7 @@ public final class OptimizeConfig {
         private boolean lodBlockTextures = true;
         private boolean lodFogBlend = true;
         private boolean lodLoadWorldCache = true;
+        private int lodWorkerThreads = 0;
         private int lodRefreshSeconds = 8;
         private int lodMaxBuildsPerFrame = 4;
         private int lodMaxMeshBuildsPerTick = 2;
