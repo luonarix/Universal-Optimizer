@@ -62,50 +62,56 @@ Tất cả culling đều có công tắc riêng và có thể tắt bằng `ena
     không ảnh hưởng các tối ưu khác. Trường cũ `lodRenderer` vẫn được đọc để tương thích.
   - **Guard bắt buộc:** LoD không bao giờ ẩn hay vẽ đè section/chunk vanilla đã được tải hoặc còn nằm
     trong render distance thực tế của game (`options.getEffectiveRenderDistance()`). Section vanilla
-    chỉ bị ẩn khi nằm ngoài render distance thực tế, chunk chưa tải và vùng LoD tương ứng đã dựng xong.
+    chỉ bị ẩn khi nằm ngoài render distance thực tế và vùng LoD tương ứng đã có mesh.
   - **Khoảng cách LoD riêng:** toàn bộ render distance thực tế luôn render đầy đủ như bình thường; LoD
-    bắt đầu ngay từ rìa render distance đó và kéo ra tới bán kính `lodMaxChunkDistance` (mặc định `24`
-    chunk, `2-128`, độc lập hoàn toàn với render distance gốc của game). Terrain ngoài render distance
-    dùng mesh LoD đa cấp, **không còn các quad heightmap rời rạc**:
-    - Mỗi chunk lưu dữ liệu **16x16 cột**: độ cao mặt trên, màu mặt trên (đã gồm biome tint), màu vách,
-      sprite texture atlas cho mặt trên/vách và cờ chất lỏng. Cột lấy đúng block mặt trên (đã sửa lỗi
-      lệch 1 block của bản cũ), nước/lava có mặt riêng thấp hơn 0.1 block.
-    - Dữ liệu được gom thành **mesh vùng 4x4 chunk (64x64 block)**. Mỗi ô có mặt trên và **vách đứng**
-      nối sang ô láng giềng thấp hơn (`lodVerticalWalls`), nên đồi/thung lũng liền mạch, không hở.
-    - **Kích thước ô thích ứng theo khoảng cách** (`lodAdaptiveDetail`): bắt đầu từ `lodNearCellSize`
-      (mặc định `2`, nhận `1`/`2`/`4`), tăng gấp đôi sau mỗi `lodLevelWidthChunks` chunk (mặc định `4`)
-      tới `lodMaxCellSize` (mặc định `16`, nhận `4`/`8`/`16`): gần mượt 2 block/ô, xa chỉ còn 16
-      block/ô.
-    - Mặt trên/vách dùng **texture block từ atlas** (`lodBlockTextures`), tô biome tint đúng chỗ và
-      lặp texture theo từng ô (tối đa 4x4 tile mỗi ô) nên không bị kéo giãn thành một mảng màu; tắt
-      để dùng màu phẳng nhẹ hơn. Nước, lá, kính và thực vật dùng màu phẳng.
-    - **Shader block + hoà sương mờ** (`lodFogBlend`): mở rộng vùng sương của shader tới hết bán kính LoD
-      để terrain xa mờ dần vào màu sương đường chân trời thay vì bị cắt ngang.
-    - Mỗi vùng là một **VBO tĩnh** dựng một lần, được **frustum cull** theo AABB và vẽ bằng
-      `rendertype_solid` (có texture atlas + sương mờ), không upload lại mỗi frame.
+    bắt đầu ngay từ rìa render distance đó và kéo ra tới bán kính `lodMaxChunkDistance` (mặc định
+    `128` chunk, nhận `2-1024`, độc lập hoàn toàn với render distance gốc của game). Renderer không
+    còn giới hạn cứng số chunk/vùng LoD được vẽ hay cache chunk; mọi vùng đã dựng trong bán kính cấu
+    hình đều được vẽ và chỉ bị tỉa khi vượt ra ngoài bán kính.
+  - **Ba dải độ phân giải cố định theo khoảng cách:**
+    - **Dải gần** rộng `lodNearBandChunks` chunk (mặc định `8`) ngay ngoài rìa render distance gốc:
+      độ phân giải **3/4**, tức `12` ô mỗi chunk (ô khoảng `1,33` block).
+    - **Dải giữa** rộng `lodMidBandChunks` chunk (mặc định `24`) tiếp theo: độ phân giải **1/2**, tức
+      `8` ô mỗi chunk (`2` block mỗi ô).
+    - **Dải xa** còn lại tới bán kính LoD: độ phân giải **1/8**, tức `2` ô mỗi chunk (`8` block mỗi ô).
+    - Độ phân giải của mỗi vùng 4x4 chunk tính theo khoảng cách tâm vùng tới camera; vùng sát ranh giới
+      dải lấy mẫu theo lưới của vùng kế bên nên vách nối liền mạch, không nứt giữa các dải.
+  - **Dữ liệu cột và màu chủ đạo:** mỗi chunk lưu **16x16 cột** gồm độ cao mặt trên, màu chủ đạo mặt
+    trên, màu vách và cờ chất lỏng. LoD **không dùng texture gốc của block** và không tra sprite theo
+    từng loại block; mọi bề mặt chỉ tô **màu chủ đạo phẳng** bằng vertex color (theo biome tint khi
+    có, ví dụ cỏ dùng chung màu xanh, mặt vách dùng màu đất). Nước/lava có mặt riêng thấp hơn 0,1
+    block. GPU chỉ lấy mẫu một **texture trắng 1x1 dùng chung** cho toàn bộ LoD.
+  - **Mesh vùng 4x4 chunk (64x64 block):** mỗi ô có mặt trên và **vách đứng** nối sang ô láng giềng
+    thấp hơn (`lodVerticalWalls`), kể cả khi hai vùng kế bên dùng độ phân giải khác nhau, nên
+    đồi/thung lũng liền mạch, không hở. Mỗi vùng là một **VBO tĩnh** dựng một lần, được **frustum cull**
+    theo AABB và vẽ bằng `rendertype_solid` với texture trắng dùng chung cùng shader sương mờ.
+  - **Chống nhấp nháy khi xoay/di chuyển:** vùng đang chờ dựng lại vẫn vẽ mesh cũ cho tới khi mesh mới
+    thay thế; khi camera đổi chunk chỉ đánh dấu các vùng thực sự đổi trạng thái cắt theo render
+    distance hoặc đổi dải độ phân giải, không dựng lại toàn bộ vành đai.
+  - **Shader + hoà sương mờ** (`lodFogBlend`): mở rộng vùng sương của shader tới hết bán kính LoD
+    để terrain xa mờ dần vào màu sương đường chân trời thay vì bị cắt ngang.
   - Section chunk đầy đủ ở xa bị ẩn khỏi đường vẽ (vanilla qua `setupRender`, Sodium 0.4.x qua lọc
     `RenderSectionManager.renderLayer` bằng reflection, không ghi đè pipeline của Sodium).
-  - **Giữ dữ liệu đã dựng trong bộ nhớ** khi chunk bị dỡ (giới hạn ~16.000 chunk, tự tỉa xa dần) nên
-    terrain đã thấy vẫn còn khi bay ra ngoài vùng tải.
-  - **Tải gần trước, xa sau**: dữ liệu cột, mesh vùng và yêu cầu đọc file vùng đều quét theo vòng
-    gần -> xa nên terrain quanh người chơi hiện liền mạch trước; ô không có dữ liệu láng giềng không
-    dựng vách giả để tránh các "bức tường" cao đột ngột ở rìa vùng dữ liệu. File vùng đang mở được
-    giữ trong bộ nhớ đệm (tối đa 16 file) để đọc nhanh hơn trên thiết bị di động.
+  - **Giữ dữ liệu đã dựng trong bộ nhớ** khi chunk bị dỡ; dữ liệu ngoài bán kính LoD + 4 bị tỉa dần
+    nên terrain đã thấy vẫn còn khi bay trong vùng.
+  - **Tải gần trước, xa sau:** dữ liệu cột, mesh vùng và yêu cầu đọc file vùng đều ưu tiên gần camera
+    trước nên terrain quanh người chơi hiện liền mạch trước; ô không có dữ liệu láng giềng không dựng
+    vách giả để tránh các "bức tường" cao đột ngột ở rìa vùng dữ liệu. File vùng đang mở được giữ
+    trong bộ nhớ đệm (tối đa 16 file) để đọc nhanh hơn trên thiết bị di động.
   - **Đọc file thế giới đơn** (`lodLoadWorldCache`, mặc định bật): ở singleplayer, một nhóm luồng nền
     đọc các chunk đã khám phá từ `region/r.x.z.mca` (Overworld/Nether/End/dimension mod) và trích block
     mặt trên để lấp terrain ngoài render distance của game; kết quả được chuyển sang dữ liệu cột/mesh
-    trên render thread có ngân sách mỗi frame. Số luồng do `lodWorkerThreads` quyết định (mặc định `0`
+    trên render thread có ngân sách mỗi tick. Số luồng do `lodWorkerThreads` quyết định (mặc định `0`
     = tự động dùng nửa số nhân CPU, giới hạn `1-4`; có thể đặt `1-8`), mỗi luồng tự giữ bộ đệm
     `RegionFile` riêng nên không chia sẻ handle giữa các luồng. Ở multiplayer không đọc file, chỉ dùng
     dữ liệu chunk đã tải/đã thấy.
   - **Tách khỏi render():** toàn bộ cập nhật cache, đọc file vùng và dựng mesh VBO chạy trong tick
-    client (có ngân sách), còn `render()` chỉ frustum-cull và vẽ các VBO đã dựng sẵn. Mỗi tick dựng tối đa
-    `lodMaxBuildsPerFrame` cột chunk (mặc định `4`) và `lodMaxMeshBuildsPerTick` mesh vùng (mặc định `2`,
-    `1-8`), tối đa `8` kết quả đọc file và `512` yêu cầu đọc mới; cache cột chunk được làm mới mỗi
-    `lodRefreshSeconds` giây (mặc định `8`, `0` = chỉ dựng khi vào vùng). Mọi lỗi đọc/parse một chunk
-    hoặc một vùng đều được bắt và bỏ qua an toàn. Khi rời world, đổi dimension hoặc tắt LoD, toàn bộ VBO
-    và cache LoD được đóng và xoá.
-  - Cache texture/mesh được xoá và dựng lại khi resource pack thay đổi (resource reload listener).
+    client (có ngân sách), còn `render()` chỉ frustum-cull và vẽ các VBO đã dựng sẵn. Mỗi tick dựng tối
+    đa `lodMaxBuildsPerFrame` cột chunk (mặc định `4`) và `lodMaxMeshBuildsPerTick` mesh vùng (mặc định
+    `2`, `1-8`), đọc tối đa `128` kết quả file và `512` yêu cầu đọc mới; cache cột chunk được làm mới
+    mỗi `lodRefreshSeconds` giây (mặc định `8`, `0` = chỉ dựng khi vào vùng). Mọi lỗi đọc/parse một
+    chunk hoặc một vùng đều được bắt và bỏ qua an toàn. Khi rời world, đổi dimension hoặc tắt LoD, toàn
+    bộ VBO và cache LoD được đóng và xoá.
   - Mặc định chỉ bật ở Overworld; bật `lodOtherDimensions` nếu muốn dùng ở Nether/End.
   - Giới hạn: dữ liệu LoD là bề mặt trên cùng của mỗi cột (không có hang/overhang dưới lòng đất), và
     tại multiplayer phần ngoài render distance chỉ hiện với các chunk đã từng được tải.
@@ -124,14 +130,16 @@ Có thể áp dụng nhanh trong màn hình cấu hình tại tab **Preset, thao
 **Áp dụng** của preset `balanced`, `aggressive` hoặc `ultra`:
 
 - **balanced** (mặc định): các giá trị an toàn nêu trên, `fastWeather=false`, LoD kiểu Distant Horizons
-  từ rìa render distance gốc tới bán kính riêng 24 chunk (ô gần 2 block, tối đa 16 block, bật
-  vách/texture/fog/đọc file thế giới), bộ ổn định FPS mục tiêu 55 FPS và culling tối thiểu 50%.
-- **aggressive**: giảm khoảng cách render/culling, particle còn `150`/tick, `fastWeather=true`,
-  bán kính thời tiết `2`, chu kỳ vật lý entity nằm yên `5` tick, bán kính LoD riêng 16 chunk (ô gần
-  4 block, tối đa 16 block, dải 3 chunk/cấp), bộ ổn định FPS mục tiêu 50 FPS và culling tối thiểu 45%.
+  từ rìa render distance gốc tới bán kính riêng `128` chunk (dải gần `8` chunk ở 3/4, dải giữa `24`
+  chunk ở 1/2, còn lại ở 1/8; màu chủ đạo phẳng, bật vách/fog/đọc file thế giới), bộ ổn định FPS mục
+  tiêu 55 FPS và culling tối thiểu 50%.
+- **aggressive**: culling mạnh hơn, particle còn `150`/tick, `fastWeather=true`, bán kính thời tiết
+  `2`, chu kỳ vật lý entity nằm yên `5` tick, LoD từ rìa render distance gốc tới bán kính riêng `128`
+  chunk với dải gần/giữa `8`/`24` chunk và màu chủ đạo phẳng, bộ ổn định FPS mục tiêu 50 FPS và
+  culling tối thiểu 45%.
 - **ultra**: giảm sâu hơn nữa các khoảng cách render, particle còn `120`/tick, bán kính thời tiết `1`,
-  bán kính LoD riêng 12 chunk (ô gần 4 block, tối đa 16 block, vẫn bật texture block), bộ ổn định FPS
-  mục tiêu 45 FPS và culling tối thiểu 30%.
+  LoD từ rìa render distance gốc tới bán kính riêng `128` chunk với dải gần/giữa `8`/`24` chunk và màu
+  chủ đạo phẳng, bộ ổn định FPS mục tiêu 45 FPS và culling tối thiểu 30%.
 
 ## Cấu hình
 
@@ -170,13 +178,10 @@ màn hình cấu hình; mod không đăng ký lệnh `/universaloptimize` nữa.
 | `fastWeatherRadius` | `3` | Bán kính quét thời tiết khi bật fastWeather (1-10) |
 | `lodEnabled` | `true` | Công tắc bật/tắt LoD độc lập (trường cũ `lodRenderer` được đồng bộ) |
 | `lodStartChunkDistance` | `5` | Trường cũ giữ tương thích; LoD luôn bắt đầu từ rìa render distance gốc |
-| `lodMaxChunkDistance` | `24` | Bán kính render LoD riêng, độc lập render distance gốc (2-128) |
-| `lodNearCellSize` | `2` | Kích thước ô LoD gần nhất, block (1/2/4) |
-| `lodAdaptiveDetail` | `true` | Tự tăng gấp đôi kích thước ô LoD theo khoảng cách |
-| `lodLevelWidthChunks` | `4` | Số chunk mỗi dải khoảng cách trước khi tăng kích thước ô (2-16) |
-| `lodMaxCellSize` | `16` | Kích thước ô LoD tối đa, block (4/8/16) |
+| `lodMaxChunkDistance` | `128` | Bán kính render LoD riêng, độc lập render distance gốc (2-1024) |
+| `lodNearBandChunks` | `8` | Số chunk ngay ngoài render distance gốc dùng độ phân giải 3/4 (12 ô/chunk) (1-64) |
+| `lodMidBandChunks` | `24` | Số chunk tiếp theo dùng độ phân giải 1/2 (8 ô/chunk) (1-256); ngoài dải này dùng 1/8 |
 | `lodVerticalWalls` | `true` | Dựng vách đứng nối các ô lệch độ cao |
-| `lodBlockTextures` | `true` | Dùng texture block từ atlas cho mặt trên/vách LoD |
 | `lodFogBlend` | `true` | Hoà LoD xa vào màu sương mờ theo khoảng cách |
 | `lodLoadWorldCache` | `true` | Đọc chunk đã khám phá từ file vùng ở thế giới đơn (luồng nền) |
 | `lodWorkerThreads` | `0` | Số luồng nền đọc file vùng cho LoD (1-8); 0 = tự động (nửa số nhân CPU, 1-4) |

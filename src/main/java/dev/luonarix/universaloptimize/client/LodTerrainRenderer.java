@@ -12,7 +12,6 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -31,6 +30,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -45,15 +45,16 @@ import java.util.Set;
  * LoD bắt đầu ngay từ rìa render distance đó và kéo ra tới bán kính riêng
  * {@link OptimizeConfig#lodMaxChunkDistance} chunk. Các section chunk đầy đủ bị ẩn khỏi đường vẽ (vanilla qua
  * {@code LevelRendererMixin}, Sodium qua {@code SodiumRenderSectionManagerMixin}) và được thay bằng
- * mesh LoD đa cấp:</p>
+ * mesh LoD theo dải độ phân giải:</p>
  * <ul>
- *   <li>Mỗi chunk có dữ liệu 16x16 cột: độ cao mặt trên, màu mặt trên/vách (đã gồm biome tint),
- *       sprite texture atlas và cờ chất lỏng.</li>
+ *   <li>Mỗi chunk có dữ liệu 16x16 cột: độ cao mặt trên, màu chủ đạo mặt trên/vách (đã gồm biome tint)
+ *       và cờ chất lỏng. Không lưu hay lấy texture gốc của block.</li>
  *   <li>Dữ liệu chunk được gom thành mesh vùng 4x4 chunk, có mặt trên và vách đứng nối các ô lệch
- *       độ cao nên terrain liền mạch, không hở.</li>
- *   <li>Kích thước ô tự động thô dần theo khoảng cách (1/2 -> 4 -> 8 -> 16 block), càng xa càng
- *       ít đa giác.</li>
- *   <li>Mỗi vùng là một VBO tĩnh, được frustum cull theo AABB và vẽ bằng shader block có hoà sương
+ *       độ cao nên terrain liền mạch, không hở; vùng ranh giới lấy mẫu theo lưới vùng kế bên.</li>
+ *   <li>Độ phân giải theo khoảng cách: dải gần 3/4 (12 ô/chunk), dải giữa 1/2 (8 ô/chunk), dải xa
+ *       1/8 (2 ô/chunk).</li>
+ *   <li>Mọi mặt chỉ tô màu chủ đạo phẳng bằng vertex color qua một texture trắng 1x1 dùng chung;
+ *       mỗi vùng là một VBO tĩnh, được frustum cull theo AABB và vẽ bằng shader block có hoà sương
  *       mờ theo khoảng cách.</li>
  *   <li>Dữ liệu chunk đã dựng được giữ lại trong bộ nhớ khi chunk bị dỡ; ở thế giới đơn, luồng nền
  *       đọc thêm file vùng ({@code region/r.x.z.mca}) để hiển thị phần đã khám phá ngoài render
@@ -61,8 +62,6 @@ import java.util.Set;
  * </ul>
  */
 public final class LodTerrainRenderer {
-    private static final int MAX_CACHED_CHUNKS = 16000;
-    private static final int PRUNE_TARGET_CHUNKS = 12000;
     private static final int MAX_DISK_RESULTS_PER_TICK = 128;
     private static final long MAX_DISK_RESULT_NANOS = 5_000_000L;
     private static final int MAX_DISK_REQUESTS_PER_TICK = 512;
@@ -205,7 +204,7 @@ public final class LodTerrainRenderer {
         }
         long regionKey = ChunkPos.asLong(chunkX >> 2, chunkZ >> 2);
         LodRegion region = REGIONS.get(regionKey);
-        return region != null && region.hasGeometry() && !DIRTY_REGIONS.contains(regionKey);
+        return region != null && region.hasGeometry();
     }
 
     /** Trả về true nếu section có origin (block) nằm ngoài bán kính render đầy đủ. */
@@ -321,7 +320,7 @@ public final class LodTerrainRenderer {
         activeCameraChunkZ = cameraChunkZ;
         int renderDistance = actualRenderDistance(minecraft);
         activeRenderDistanceChunks = renderDistance;
-        int radius = Math.max(2, Math.min(128, OptimizeConfig.lodMaxChunkDistance));
+        int radius = OptimizeConfig.sanitizeLodMaxChunkDistance(OptimizeConfig.lodMaxChunkDistance);
         activeRadiusChunks = radius;
         if (radius <= renderDistance) {
             pendingDiskRequests = 0;
@@ -335,17 +334,11 @@ public final class LodTerrainRenderer {
 
         updateWorldCache(level, minecraft);
 
-        int cellNear = OptimizeConfig.sanitizeNearCellSize(OptimizeConfig.lodNearCellSize);
-        int cellMax = OptimizeConfig.sanitizeMaxCellSize(OptimizeConfig.lodMaxCellSize);
-        boolean adaptive = OptimizeConfig.lodAdaptiveDetail;
-        int levelWidth = Math.max(2, Math.min(16, OptimizeConfig.lodLevelWidthChunks));
-        boolean textures = OptimizeConfig.lodBlockTextures;
+        int nearBand = Math.max(1, Math.min(64, OptimizeConfig.lodNearBandChunks));
+        int midBand = Math.max(1, Math.min(256, OptimizeConfig.lodMidBandChunks));
         boolean walls = OptimizeConfig.lodVerticalWalls;
-        int fingerprint = cellNear;
-        fingerprint = 31 * fingerprint + cellMax;
-        fingerprint = 31 * fingerprint + (adaptive ? 1 : 0);
-        fingerprint = 31 * fingerprint + levelWidth;
-        fingerprint = 31 * fingerprint + (textures ? 1 : 0);
+        int fingerprint = nearBand;
+        fingerprint = 31 * fingerprint + midBand;
         fingerprint = 31 * fingerprint + (walls ? 1 : 0);
         if (fingerprint != lastFingerprint) {
             lastFingerprint = fingerprint;
@@ -356,6 +349,7 @@ public final class LodTerrainRenderer {
             dirtyRenderDistance = renderDistance;
             if (hadRenderDistance) {
                 DIRTY_REGIONS.addAll(REGIONS.keySet());
+                markCachedRegionsDirty(cameraChunkX, cameraChunkZ, radius);
             }
         }
         if (radius != dirtyLodRadius) {
@@ -363,17 +357,34 @@ public final class LodTerrainRenderer {
             dirtyLodRadius = radius;
             if (hadLodRadius) {
                 DIRTY_REGIONS.addAll(REGIONS.keySet());
+                markCachedRegionsDirty(cameraChunkX, cameraChunkZ, radius);
             }
         }
         if (cameraChunkX != dirtyCameraChunkX || cameraChunkZ != dirtyCameraChunkZ) {
             boolean hadCamera = dirtyCameraChunkX != Integer.MIN_VALUE;
+            int oldCameraChunkX = dirtyCameraChunkX;
+            int oldCameraChunkZ = dirtyCameraChunkZ;
             dirtyCameraChunkX = cameraChunkX;
             dirtyCameraChunkZ = cameraChunkZ;
             if (hadCamera) {
+                markBoundaryChangedRegions(
+                    oldCameraChunkX,
+                    oldCameraChunkZ,
+                    cameraChunkX,
+                    cameraChunkZ,
+                    renderDistance
+                );
                 for (LodRegion region : REGIONS.values()) {
-                    int minDist = regionChunkDistance(region.regionX, region.regionZ, cameraChunkX, cameraChunkZ);
-                    int maxDist = regionMaxChunkDistance(region.regionX, region.regionZ, cameraChunkX, cameraChunkZ);
-                    if (minDist <= renderDistance + 6 && maxDist >= renderDistance - 6) {
+                    int desiredSamples = LodRegion.samplesForRegion(
+                        region.regionX,
+                        region.regionZ,
+                        cameraChunkX,
+                        cameraChunkZ,
+                        renderDistance,
+                        nearBand,
+                        midBand
+                    );
+                    if (region.samplesPerChunk != desiredSamples) {
                         DIRTY_REGIONS.add(ChunkPos.asLong(region.regionX, region.regionZ));
                     }
                 }
@@ -496,37 +507,26 @@ public final class LodTerrainRenderer {
             cachedDiskChunks = 0;
         }
 
-        // 4. Dựng/cập nhật mesh vùng theo vòng gần -> xa, giới hạn số mesh mỗi tick.
+        // 4. Dựng/cập nhật các vùng đang dirty gần camera trước, giới hạn số mesh mỗi tick.
         int minBuildHeight = level.getMinBuildHeight();
-        int cameraRegionX = cameraChunkX >> 2;
-        int cameraRegionZ = cameraChunkZ >> 2;
-        int maxRegionRing = (radius >> 2) + 2;
         int regionsBuilt = 0;
-        for (int ring = 0; ring <= maxRegionRing && regionsBuilt < maxRegionBuilds; ring++) {
-            int perimeter = ring == 0 ? 1 : 8 * ring;
-            for (int p = 0; p < perimeter && regionsBuilt < maxRegionBuilds; p++) {
-                int drx;
-                int drz;
-                if (ring == 0) {
-                    drx = 0;
-                    drz = 0;
-                } else {
-                    if (p < 2 * ring) {
-                        drx = -ring + p;
-                        drz = -ring;
-                    } else if (p < 4 * ring) {
-                        drx = ring;
-                        drz = -ring + (p - 2 * ring);
-                    } else if (p < 6 * ring) {
-                        drx = ring - (p - 4 * ring);
-                        drz = ring;
-                    } else {
-                        drx = -ring;
-                        drz = ring - (p - 6 * ring);
-                    }
+        if (!DIRTY_REGIONS.isEmpty()) {
+            List<Long> dirtyKeys = new ArrayList<>(DIRTY_REGIONS);
+            dirtyKeys.sort(Comparator.comparingInt(key ->
+                regionChunkDistance(ChunkPos.getX(key), ChunkPos.getZ(key), cameraChunkX, cameraChunkZ)
+            ));
+            int attempts = 0;
+            int maxAttempts = Math.max(32, maxRegionBuilds * 16);
+            for (long key : dirtyKeys) {
+                if (regionsBuilt >= maxRegionBuilds || attempts >= maxAttempts) {
+                    break;
                 }
-                int regionX = cameraRegionX + drx;
-                int regionZ = cameraRegionZ + drz;
+                int regionX = ChunkPos.getX(key);
+                int regionZ = ChunkPos.getZ(key);
+                if (regionChunkDistance(regionX, regionZ, cameraChunkX, cameraChunkZ) > radius + 2) {
+                    continue;
+                }
+                attempts++;
                 try {
                     if (tryBuildRegion(
                         regionX,
@@ -535,7 +535,8 @@ public final class LodTerrainRenderer {
                         cameraChunkZ,
                         renderDistance,
                         radius,
-                        textures,
+                        nearBand,
+                        midBand,
                         walls,
                         minBuildHeight,
                         nowMs
@@ -622,7 +623,7 @@ public final class LodTerrainRenderer {
                 RenderSystem.depthMask(true);
                 RenderSystem.disableBlend();
                 RenderSystem.enableCull();
-                RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_BLOCKS);
+                LodBlockVisuals.bindFlatTexture();
                 lightTexture.turnOnLightLayer();
                 lightLayerOn = true;
                 Matrix4f matrix = poseStack.last().pose();
@@ -636,12 +637,8 @@ public final class LodTerrainRenderer {
                     if (regionMaxDist <= threshold) {
                         continue;
                     }
-                    long regionKey = ChunkPos.asLong(region.regionX, region.regionZ);
-                    if (regionMinDist <= threshold && DIRTY_REGIONS.contains(regionKey)) {
-                        // Vùng cắt qua ranh giới render distance đang chờ dựng lại: bỏ qua
-                        // để mesh cũ không vẽ đè lên chunk vanilla trong render distance.
-                        continue;
-                    }
+                    // Vùng đang chờ dựng lại vẫn vẽ mesh cũ để không nhấp nháy/hở terrain
+                    // khi xoay camera hoặc khi dữ liệu chunk được làm mới.
                     if (regionMinDist > radius) {
                         continue;
                     }
@@ -761,9 +758,10 @@ public final class LodTerrainRenderer {
         int regionZ,
         int cameraChunkX,
         int cameraChunkZ,
-        int near,
+        int renderDistance,
         int radius,
-        boolean textures,
+        int nearBand,
+        int midBand,
         boolean walls,
         int minBuildHeight,
         long nowMs
@@ -772,11 +770,23 @@ public final class LodTerrainRenderer {
             return false;
         }
         long key = ChunkPos.asLong(regionX, regionZ);
-        int centerChunkX = regionX * LodRegion.REGION_CHUNKS + 2;
-        int centerChunkZ = regionZ * LodRegion.REGION_CHUNKS + 2;
-        int centerDistance = Math.max(Math.abs(centerChunkX - cameraChunkX), Math.abs(centerChunkZ - cameraChunkZ));
-        int cellSize = LodRegion.cellSizeForDistance(centerDistance, near);
-        int regionFingerprint = LodRegion.configFingerprint(cellSize, near, radius, textures, walls);
+        int samplesPerChunk = LodRegion.samplesForRegion(
+            regionX,
+            regionZ,
+            cameraChunkX,
+            cameraChunkZ,
+            renderDistance,
+            nearBand,
+            midBand
+        );
+        int regionFingerprint = LodRegion.configFingerprint(
+            samplesPerChunk,
+            nearBand,
+            midBand,
+            radius,
+            renderDistance,
+            walls
+        );
         int vanillaThreshold = activeRenderDistanceChunks;
         if (regionMaxChunkDistance(regionX, regionZ, cameraChunkX, cameraChunkZ) <= vanillaThreshold) {
             DIRTY_REGIONS.remove(key);
@@ -798,11 +808,14 @@ public final class LodTerrainRenderer {
         LodRegion built = LodRegion.build(
             regionX,
             regionZ,
-            cellSize,
-            near,
+            samplesPerChunk,
+            nearBand,
+            midBand,
             radius,
+            renderDistance,
+            cameraChunkX,
+            cameraChunkZ,
             CHUNK_DATA,
-            textures,
             walls,
             regionFingerprint,
             nowMs,
@@ -811,6 +824,10 @@ public final class LodTerrainRenderer {
         REGIONS.put(key, built);
         DIRTY_REGIONS.remove(key);
         if (existing != null) {
+            if (existing.samplesPerChunk != samplesPerChunk) {
+                // Độ phân giải vùng đổi thì vách nối với 4 vùng kế bên cũng phải lấy mẫu lại.
+                markRegionNeighborsDirty(regionX, regionZ);
+            }
             closeRegion(existing);
         }
         if (built.hasGeometry()) {
@@ -925,38 +942,27 @@ public final class LodTerrainRenderer {
                     continue;
                 }
                 Material material = state.getMaterial();
-                boolean liquid = material.isLiquid();
                 boolean water = material == Material.WATER;
-                float height = topY + (liquid ? 0.9F : 1.0F);
                 int topColor;
-                int topTint;
                 if (water) {
                     topColor = 0x3F76E4;
-                    topTint = 0x3F76E4;
                 } else if (material == Material.LAVA) {
                     topColor = 0xD45A12;
-                    topTint = 0xD45A12;
                 } else {
                     int tint = LodBlockVisuals.tintFor(minecraft, state, level, MUTABLE_POS);
                     topColor = tint != -1 ? tint : LodBlockVisuals.mapColor(state);
-                    topTint = tint != -1 ? tint : 0xFFFFFF;
                 }
                 BlockState below = null;
                 if (topY > minBuildHeight) {
                     MUTABLE_POS.set(worldX, topY - 1, worldZ);
                     below = chunk.getBlockState(MUTABLE_POS);
                 }
-                int sideColor = LodBlockVisuals.sideColorFor(state, below, topColor);
-                int sideTint = liquid ? sideColor : 0xFFFFFF;
-                short topVisual = liquid ? LodBlockVisuals.FLAT : LodBlockVisuals.idFor(state);
-                short sideVisual = liquid ? LodBlockVisuals.FLAT : LodBlockVisuals.sideIdFor(state);
-                data.height[index] = height;
+                int sideColor = material.isLiquid()
+                    ? (water ? LodBlockVisuals.darken(topColor, 0.82F) : topColor)
+                    : LodBlockVisuals.sideColorFor(state, below, topColor);
+                data.topY[index] = (short) topY;
                 data.topColor[index] = topColor & 0xFFFFFF;
                 data.sideColor[index] = sideColor & 0xFFFFFF;
-                data.topTint[index] = topTint & 0xFFFFFF;
-                data.sideTint[index] = sideTint & 0xFFFFFF;
-                data.topVisual[index] = topVisual;
-                data.sideVisual[index] = sideVisual;
                 data.setWater(index, water);
             }
         }
@@ -985,42 +991,117 @@ public final class LodTerrainRenderer {
                     continue;
                 }
                 Material material = state.getMaterial();
-                boolean liquid = material.isLiquid();
                 boolean water = material == Material.WATER;
-                float height = topY + (liquid ? 0.9F : 1.0F);
                 int topColor;
-                int topTint;
                 if (water) {
                     topColor = 0x3F76E4;
-                    topTint = 0x3F76E4;
                 } else if (material == Material.LAVA) {
                     topColor = 0xD45A12;
-                    topTint = 0xD45A12;
                 } else {
-                    int tint = LodBlockVisuals.offlineTint(state);
                     topColor = LodBlockVisuals.offlineColor(state) & 0xFFFFFF;
-                    topTint = tint != -1 ? tint : 0xFFFFFF;
                 }
                 int sideColor;
                 if (state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.SNOW) || state.is(Blocks.PODZOL) || state.is(Blocks.MYCELIUM)) {
                     sideColor = 0x866043;
+                } else if (water) {
+                    sideColor = LodBlockVisuals.darken(topColor, 0.82F);
                 } else {
                     sideColor = topColor;
                 }
-                int sideTint = liquid ? sideColor : 0xFFFFFF;
-                short topVisual = liquid ? LodBlockVisuals.FLAT : LodBlockVisuals.idFor(state);
-                short sideVisual = liquid ? LodBlockVisuals.FLAT : LodBlockVisuals.sideIdFor(state);
-                data.height[index] = height;
+                data.topY[index] = topY;
                 data.topColor[index] = topColor;
                 data.sideColor[index] = sideColor;
-                data.topTint[index] = topTint & 0xFFFFFF;
-                data.sideTint[index] = sideTint & 0xFFFFFF;
-                data.topVisual[index] = topVisual;
-                data.sideVisual[index] = sideVisual;
                 data.setWater(index, water);
             }
         }
         return data;
+    }
+
+    /** Chỉ đánh dấu các vùng thực sự đổi trạng thái cắt theo render distance khi camera dịch chuyển. */
+    private static void markBoundaryChangedRegions(
+        int oldCameraChunkX,
+        int oldCameraChunkZ,
+        int newCameraChunkX,
+        int newCameraChunkZ,
+        int renderDistance
+    ) {
+        if (Math.abs(newCameraChunkX - oldCameraChunkX) > 4
+            || Math.abs(newCameraChunkZ - oldCameraChunkZ) > 4) {
+            DIRTY_REGIONS.addAll(REGIONS.keySet());
+            return;
+        }
+        for (int ring = Math.max(1, renderDistance - 1); ring <= renderDistance + 1; ring++) {
+            markBoundaryRingChanges(
+                oldCameraChunkX,
+                oldCameraChunkZ,
+                newCameraChunkX,
+                newCameraChunkZ,
+                renderDistance,
+                ring
+            );
+        }
+    }
+
+    private static void markBoundaryRingChanges(
+        int oldCameraChunkX,
+        int oldCameraChunkZ,
+        int newCameraChunkX,
+        int newCameraChunkZ,
+        int renderDistance,
+        int ring
+    ) {
+        if (ring <= 0) {
+            return;
+        }
+        for (int dx = -ring; dx <= ring; dx++) {
+            markChunkIfBoundaryChanged(newCameraChunkX + dx, newCameraChunkZ - ring, oldCameraChunkX, oldCameraChunkZ, newCameraChunkX, newCameraChunkZ, renderDistance);
+            markChunkIfBoundaryChanged(newCameraChunkX + dx, newCameraChunkZ + ring, oldCameraChunkX, oldCameraChunkZ, newCameraChunkX, newCameraChunkZ, renderDistance);
+        }
+        for (int dz = -ring + 1; dz <= ring - 1; dz++) {
+            markChunkIfBoundaryChanged(newCameraChunkX - ring, newCameraChunkZ + dz, oldCameraChunkX, oldCameraChunkZ, newCameraChunkX, newCameraChunkZ, renderDistance);
+            markChunkIfBoundaryChanged(newCameraChunkX + ring, newCameraChunkZ + dz, oldCameraChunkX, oldCameraChunkZ, newCameraChunkX, newCameraChunkZ, renderDistance);
+        }
+    }
+
+    private static void markChunkIfBoundaryChanged(
+        int chunkX,
+        int chunkZ,
+        int oldCameraChunkX,
+        int oldCameraChunkZ,
+        int newCameraChunkX,
+        int newCameraChunkZ,
+        int renderDistance
+    ) {
+        int oldDistance = Math.max(Math.abs(chunkX - oldCameraChunkX), Math.abs(chunkZ - oldCameraChunkZ));
+        int newDistance = Math.max(Math.abs(chunkX - newCameraChunkX), Math.abs(chunkZ - newCameraChunkZ));
+        if ((oldDistance > renderDistance) == (newDistance > renderDistance)) {
+            return;
+        }
+        DIRTY_REGIONS.add(ChunkPos.asLong(chunkX >> 2, chunkZ >> 2));
+    }
+
+    private static void markCachedRegionsDirty(int cameraChunkX, int cameraChunkZ, int radius) {
+        for (long key : CHUNK_DATA.keySet()) {
+            int chunkX = ChunkPos.getX(key);
+            int chunkZ = ChunkPos.getZ(key);
+            if (Math.max(Math.abs(chunkX - cameraChunkX), Math.abs(chunkZ - cameraChunkZ)) <= radius + 2) {
+                DIRTY_REGIONS.add(ChunkPos.asLong(chunkX >> 2, chunkZ >> 2));
+            }
+        }
+    }
+
+    private static void markRegionNeighborsDirty(int regionX, int regionZ) {
+        for (int dz = -1; dz <= 1; dz++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (dx == 0 && dz == 0) {
+                    continue;
+                }
+                long key = ChunkPos.asLong(regionX + dx, regionZ + dz);
+                if (REGIONS.containsKey(key)) {
+                    DIRTY_REGIONS.add(key);
+                }
+            }
+        }
     }
 
     private static void markDirtyForChunk(int chunkX, int chunkZ) {
@@ -1048,10 +1129,6 @@ public final class LodTerrainRenderer {
             DIRTY_REGIONS.add(ChunkPos.asLong(regionX, regionZ - 1));
         } else if (localZ == 3) {
             DIRTY_REGIONS.add(ChunkPos.asLong(regionX, regionZ + 1));
-        }
-        // Vùng lân cận có thể chưa tồn tại; xoá cờ rác để tập dirty không phình to.
-        if (DIRTY_REGIONS.size() > 256) {
-            DIRTY_REGIONS.retainAll(REGIONS.keySet());
         }
     }
 
@@ -1088,14 +1165,6 @@ public final class LodTerrainRenderer {
                 dataIterator.remove();
             }
         }
-        if (CHUNK_DATA.size() > MAX_CACHED_CHUNKS) {
-            List<Map.Entry<Long, LodChunkData>> entries = new ArrayList<>(CHUNK_DATA.entrySet());
-            entries.sort((a, b) -> Integer.compare(distanceOf(b.getKey(), cameraChunkX, cameraChunkZ), distanceOf(a.getKey(), cameraChunkX, cameraChunkZ)));
-            int removeCount = Math.min(entries.size(), CHUNK_DATA.size() - PRUNE_TARGET_CHUNKS);
-            for (int i = 0; i < removeCount; i++) {
-                CHUNK_DATA.remove(entries.get(i).getKey());
-            }
-        }
         Iterator<Map.Entry<Long, LodRegion>> regionIterator = REGIONS.entrySet().iterator();
         while (regionIterator.hasNext()) {
             Map.Entry<Long, LodRegion> entry = regionIterator.next();
@@ -1106,15 +1175,15 @@ public final class LodTerrainRenderer {
                 DIRTY_REGIONS.remove(entry.getKey());
             }
         }
-        if (DIRTY_REGIONS.size() > 256) {
-            DIRTY_REGIONS.retainAll(REGIONS.keySet());
+        Iterator<Long> dirtyIterator = DIRTY_REGIONS.iterator();
+        while (dirtyIterator.hasNext()) {
+            long key = dirtyIterator.next();
+            int regionX = ChunkPos.getX(key);
+            int regionZ = ChunkPos.getZ(key);
+            if (regionChunkDistance(regionX, regionZ, cameraChunkX, cameraChunkZ) > radius + 2) {
+                dirtyIterator.remove();
+            }
         }
-    }
-
-    private static int distanceOf(long key, int cameraChunkX, int cameraChunkZ) {
-        int chunkX = ChunkPos.getX(key);
-        int chunkZ = ChunkPos.getZ(key);
-        return Math.max(Math.abs(chunkX - cameraChunkX), Math.abs(chunkZ - cameraChunkZ));
     }
 
     private static void closeRegion(LodRegion region) {

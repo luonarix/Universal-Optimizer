@@ -5,23 +5,22 @@ import java.util.Arrays;
 /**
  * Dữ liệu cột 16x16 của một chunk cho LoD.
  *
- * <p>Mỗi cột lưu độ cao mặt trên (toạ độ Y của mặt quad), màu mặt trên, màu vách, chỉ số
- * texture mặt trên/vách và cờ nước. Dữ liệu của chunk đã tải được dựng lại theo chu kỳ cấu hình;
- * dữ liệu đọc từ file vùng chỉ dùng khi chunk chưa được tải.</p>
+ * <p>Mỗi cột lưu độ cao block mặt trên (short, {@link #NO_COLUMN} nếu trống), màu chủ đạo
+ * mặt trên, màu vách và cờ nước. Không lưu texture/sprite của block: LoD chỉ tô màu chủ đạo
+ * bằng vertex color để giảm tải texture cho GPU. Dữ liệu của chunk đã tải được dựng lại theo
+ * chu kỳ cấu hình; dữ liệu đọc từ file vùng chỉ dùng khi chunk chưa được tải.</p>
  */
 final class LodChunkData {
     static final int SIZE = 16;
     static final int COUNT = SIZE * SIZE;
+    static final short NO_COLUMN = Short.MIN_VALUE;
 
     final int chunkX;
     final int chunkZ;
-    final float[] height = new float[COUNT];
+    /** Toạ độ Y của block mặt trên; {@link #NO_COLUMN} nếu cột không có dữ liệu. */
+    final short[] topY = new short[COUNT];
     final int[] topColor = new int[COUNT];
     final int[] sideColor = new int[COUNT];
-    final int[] topTint = new int[COUNT];
-    final int[] sideTint = new int[COUNT];
-    final short[] topVisual = new short[COUNT];
-    final short[] sideVisual = new short[COUNT];
     final byte[] flags = new byte[COUNT];
     boolean fromLoadedChunk;
     long lastBuiltMs;
@@ -29,13 +28,15 @@ final class LodChunkData {
     LodChunkData(int chunkX, int chunkZ) {
         this.chunkX = chunkX;
         this.chunkZ = chunkZ;
-        Arrays.fill(height, Float.NaN);
-        Arrays.fill(topTint, 0xFFFFFF);
-        Arrays.fill(sideTint, 0xFFFFFF);
+        Arrays.fill(topY, NO_COLUMN);
     }
 
     static int index(int localX, int localZ) {
         return (localZ << 4) | (localX & 15);
+    }
+
+    boolean hasColumn(int index) {
+        return topY[index] != NO_COLUMN;
     }
 
     boolean isWater(int index) {
@@ -50,18 +51,22 @@ final class LodChunkData {
         }
     }
 
+    float heightAt(int index) {
+        short y = topY[index];
+        if (y == NO_COLUMN) {
+            return Float.NaN;
+        }
+        return y + (isWater(index) ? 0.9F : 1.0F);
+    }
+
     /** So sánh nội dung bề mặt để bỏ qua các lần làm mới chunk không có thay đổi. */
     boolean sameContent(LodChunkData other) {
         if (other == null || other.chunkX != chunkX || other.chunkZ != chunkZ) {
             return false;
         }
-        return Arrays.equals(height, other.height)
+        return Arrays.equals(topY, other.topY)
             && Arrays.equals(topColor, other.topColor)
             && Arrays.equals(sideColor, other.sideColor)
-            && Arrays.equals(topTint, other.topTint)
-            && Arrays.equals(sideTint, other.sideTint)
-            && Arrays.equals(topVisual, other.topVisual)
-            && Arrays.equals(sideVisual, other.sideVisual)
             && Arrays.equals(flags, other.flags);
     }
 }

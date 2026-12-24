@@ -95,20 +95,21 @@ public final class OptimizeConfig {
     public static volatile boolean lodRenderer = true;
     /** Trường cũ giữ lại để tương thích cấu hình; LoD luôn bắt đầu từ rìa render distance gốc. */
     public static volatile int lodStartChunkDistance = 5;
-    /** Bán kính chunk riêng cho LoD, độc lập với render distance gốc của game (2-128). */
-    public static volatile int lodMaxChunkDistance = 24;
-    /** Kích thước ô LoD gần nhất tính bằng block (1, 2 hoặc 4). */
-    public static volatile int lodNearCellSize = 2;
-    /** Tự động thô hoá ô LoD theo khoảng cách (2 -> 4 -> 8 -> 16 block). */
-    public static volatile boolean lodAdaptiveDetail = true;
-    /** Số chunk mỗi dải khoảng cách trước khi tăng gấp đôi kích thước ô LoD (2-16). */
-    public static volatile int lodLevelWidthChunks = 4;
-    /** Kích thước ô LoD thô nhất tính bằng block (4, 8 hoặc 16). */
-    public static volatile int lodMaxCellSize = 16;
+    public static final int LOD_CHUNK_DISTANCE_MIN = 2;
+    public static final int LOD_CHUNK_DISTANCE_MAX = 1024;
+    public static final int LOD_NEAR_BAND_MIN = 1;
+    public static final int LOD_NEAR_BAND_MAX = 64;
+    public static final int LOD_MID_BAND_MIN = 1;
+    public static final int LOD_MID_BAND_MAX = 256;
+
+    /** Bán kính chunk riêng cho LoD, độc lập với render distance gốc của game (2-1024); mặc định 128. */
+    public static volatile int lodMaxChunkDistance = 128;
+    /** Số chunk đầu tiên ngay ngoài render distance gốc dùng độ phân giải 3/4 (1-64, mặc định 8). */
+    public static volatile int lodNearBandChunks = 8;
+    /** Số chunk tiếp theo dùng độ phân giải 1/2 (1-256, mặc định 24). Ngoài dải này dùng 1/8. */
+    public static volatile int lodMidBandChunks = 24;
     /** Vẽ vách đứng nối các ô LoD lệch độ cao để terrain liền mạch, không hở. */
     public static volatile boolean lodVerticalWalls = true;
-    /** Dùng texture block từ atlas cho mặt trên/vách LoD (tắt để chỉ dùng màu phẳng, nhẹ hơn). */
-    public static volatile boolean lodBlockTextures = true;
     /** Hoà LoD vào màu sương mờ theo khoảng cách thay vì cắt ngang đường chân trời. */
     public static volatile boolean lodFogBlend = true;
     /** Đọc dữ liệu chunk đã khám phá từ file vùng (region) của thế giới đơn để mở rộng LoD ngoài render distance. */
@@ -212,19 +213,18 @@ public final class OptimizeConfig {
         data.fastWeatherRadius = fastWeatherRadius;
         data.lodEnabled = lodEnabled;
         data.lodRenderer = lodEnabled;
+        data.lodConfigVersion = 2;
         data.lodStartChunkDistance = lodStartChunkDistance;
         data.lodMaxChunkDistance = lodMaxChunkDistance;
-        data.lodNearCellSize = lodNearCellSize;
-        data.lodAdaptiveDetail = lodAdaptiveDetail;
-        data.lodLevelWidthChunks = lodLevelWidthChunks;
-        data.lodMaxCellSize = lodMaxCellSize;
+        data.lodNearBandChunks = lodNearBandChunks;
+        data.lodMidBandChunks = lodMidBandChunks;
         data.lodVerticalWalls = lodVerticalWalls;
-        data.lodBlockTextures = lodBlockTextures;
         data.lodFogBlend = lodFogBlend;
         data.lodLoadWorldCache = lodLoadWorldCache;
         data.lodWorkerThreads = lodWorkerThreads;
         data.lodRefreshSeconds = lodRefreshSeconds;
         data.lodMaxBuildsPerFrame = lodMaxBuildsPerFrame;
+        data.lodMaxMeshBuildsPerTick = lodMaxMeshBuildsPerTick;
         data.lodOtherDimensions = lodOtherDimensions;
         data.fpsStabilizer = fpsStabilizer;
         data.fpsStabilizerTarget = fpsStabilizerTarget;
@@ -297,13 +297,10 @@ public final class OptimizeConfig {
         lodEnabled = true;
         lodRenderer = true;
         lodStartChunkDistance = 5;
-        lodMaxChunkDistance = 24;
-        lodNearCellSize = 2;
-        lodAdaptiveDetail = true;
-        lodLevelWidthChunks = 4;
-        lodMaxCellSize = 16;
+        lodMaxChunkDistance = 128;
+        lodNearBandChunks = 8;
+        lodMidBandChunks = 24;
         lodVerticalWalls = true;
-        lodBlockTextures = true;
         lodFogBlend = true;
         lodLoadWorldCache = true;
         lodWorkerThreads = 0;
@@ -321,10 +318,9 @@ public final class OptimizeConfig {
     private static void applyAggressive() {
         applyBalanced();
         lodStartChunkDistance = 4;
-        lodMaxChunkDistance = 16;
-        lodNearCellSize = 4;
-        lodLevelWidthChunks = 3;
-        lodBlockTextures = true;
+        lodMaxChunkDistance = 128;
+        lodNearBandChunks = 8;
+        lodMidBandChunks = 24;
         lodMaxBuildsPerFrame = 3;
         lodMaxMeshBuildsPerTick = 2;
         lodRefreshSeconds = 10;
@@ -367,11 +363,9 @@ public final class OptimizeConfig {
         fastWeatherRadius = 1;
         idleEntityThrottleInterval = 5;
         lodStartChunkDistance = 3;
-        lodMaxChunkDistance = 12;
-        lodNearCellSize = 4;
-        lodLevelWidthChunks = 3;
-        lodMaxCellSize = 16;
-        lodBlockTextures = true;
+        lodMaxChunkDistance = 128;
+        lodNearBandChunks = 8;
+        lodMidBandChunks = 24;
         lodMaxBuildsPerFrame = 2;
         lodMaxMeshBuildsPerTick = 1;
         lodRefreshSeconds = 12;
@@ -411,12 +405,9 @@ public final class OptimizeConfig {
             + ", lodEnabled=" + lodEnabled
             + ", lodStartChunkDistance=" + lodStartChunkDistance
             + ", lodMaxChunkDistance=" + lodMaxChunkDistance
-            + ", lodNearCellSize=" + lodNearCellSize
-            + ", lodAdaptiveDetail=" + lodAdaptiveDetail
-            + ", lodLevelWidthChunks=" + lodLevelWidthChunks
-            + ", lodMaxCellSize=" + lodMaxCellSize
+            + ", lodNearBandChunks=" + lodNearBandChunks
+            + ", lodMidBandChunks=" + lodMidBandChunks
             + ", lodVerticalWalls=" + lodVerticalWalls
-            + ", lodBlockTextures=" + lodBlockTextures
             + ", lodFogBlend=" + lodFogBlend
             + ", lodLoadWorldCache=" + lodLoadWorldCache
             + ", lodWorkerThreads=" + lodWorkerThreads
@@ -463,12 +454,9 @@ public final class OptimizeConfig {
             "lodEnabled",
             "lodStartChunkDistance",
             "lodMaxChunkDistance",
-            "lodNearCellSize",
-            "lodAdaptiveDetail",
-            "lodLevelWidthChunks",
-            "lodMaxCellSize",
+            "lodNearBandChunks",
+            "lodMidBandChunks",
             "lodVerticalWalls",
-            "lodBlockTextures",
             "lodFogBlend",
             "lodLoadWorldCache",
             "lodWorkerThreads",
@@ -525,15 +513,10 @@ public final class OptimizeConfig {
                     lodRenderer = flag;
                 }
                 case "lodStartChunkDistance" -> lodStartChunkDistance = clamp(Integer.parseInt(value), 2, 32);
-                case "lodMaxChunkDistance" -> lodMaxChunkDistance = Integer.parseInt(value) <= 0
-                    ? 24
-                    : clamp(Integer.parseInt(value), 2, 128);
-                case "lodNearCellSize" -> lodNearCellSize = sanitizeNearCellSize(Integer.parseInt(value));
-                case "lodAdaptiveDetail" -> lodAdaptiveDetail = parseBoolean(value);
-                case "lodLevelWidthChunks" -> lodLevelWidthChunks = clamp(Integer.parseInt(value), 2, 16);
-                case "lodMaxCellSize" -> lodMaxCellSize = sanitizeMaxCellSize(Integer.parseInt(value));
+                case "lodMaxChunkDistance" -> lodMaxChunkDistance = sanitizeLodMaxChunkDistance(Integer.parseInt(value));
+                case "lodNearBandChunks" -> lodNearBandChunks = clamp(Integer.parseInt(value), LOD_NEAR_BAND_MIN, LOD_NEAR_BAND_MAX);
+                case "lodMidBandChunks" -> lodMidBandChunks = clamp(Integer.parseInt(value), LOD_MID_BAND_MIN, LOD_MID_BAND_MAX);
                 case "lodVerticalWalls" -> lodVerticalWalls = parseBoolean(value);
-                case "lodBlockTextures" -> lodBlockTextures = parseBoolean(value);
                 case "lodFogBlend" -> lodFogBlend = parseBoolean(value);
                 case "lodLoadWorldCache" -> lodLoadWorldCache = parseBoolean(value);
                 case "lodWorkerThreads" -> lodWorkerThreads = clamp(Integer.parseInt(value), 0, 8);
@@ -561,18 +544,11 @@ public final class OptimizeConfig {
         return Math.max(min, Math.min(max, value));
     }
 
-    public static int sanitizeNearCellSize(int value) {
-        if (value <= 1) {
-            return 1;
+    public static int sanitizeLodMaxChunkDistance(int value) {
+        if (value <= 0) {
+            return 128;
         }
-        return value <= 2 ? 2 : 4;
-    }
-
-    public static int sanitizeMaxCellSize(int value) {
-        if (value <= 4) {
-            return 4;
-        }
-        return value <= 8 ? 8 : 16;
+        return clamp(value, LOD_CHUNK_DISTANCE_MIN, LOD_CHUNK_DISTANCE_MAX);
     }
 
     private static boolean parseBoolean(String value) {
@@ -617,15 +593,16 @@ public final class OptimizeConfig {
         lodEnabled = data.lodEnabled != null ? data.lodEnabled : data.lodRenderer;
         lodRenderer = lodEnabled;
         lodStartChunkDistance = clamp(data.lodStartChunkDistance, 2, 32);
-        lodMaxChunkDistance = data.lodMaxChunkDistance <= 0
-            ? 24
-            : clamp(data.lodMaxChunkDistance, 2, 128);
-        lodNearCellSize = sanitizeNearCellSize(data.lodNearCellSize);
-        lodAdaptiveDetail = data.lodAdaptiveDetail;
-        lodLevelWidthChunks = clamp(data.lodLevelWidthChunks, 2, 16);
-        lodMaxCellSize = sanitizeMaxCellSize(data.lodMaxCellSize);
+        lodMaxChunkDistance = sanitizeLodMaxChunkDistance(data.lodMaxChunkDistance);
+        lodNearBandChunks = clamp(data.lodNearBandChunks, LOD_NEAR_BAND_MIN, LOD_NEAR_BAND_MAX);
+        lodMidBandChunks = clamp(data.lodMidBandChunks, LOD_MID_BAND_MIN, LOD_MID_BAND_MAX);
+        if (data.lodConfigVersion < 2) {
+            // Cấu hình cũ chưa có dải 3/4 -> 1/2 -> 1/8 và bán kính mới.
+            lodMaxChunkDistance = 128;
+            lodNearBandChunks = 8;
+            lodMidBandChunks = 24;
+        }
         lodVerticalWalls = data.lodVerticalWalls;
-        lodBlockTextures = data.lodBlockTextures;
         lodFogBlend = data.lodFogBlend;
         lodLoadWorldCache = data.lodLoadWorldCache;
         lodWorkerThreads = clamp(data.lodWorkerThreads, 0, 8);
@@ -671,13 +648,11 @@ public final class OptimizeConfig {
         private Boolean lodEnabled;
         private boolean lodRenderer = true;
         private int lodStartChunkDistance = 5;
-        private int lodMaxChunkDistance = 24;
-        private int lodNearCellSize = 2;
-        private boolean lodAdaptiveDetail = true;
-        private int lodLevelWidthChunks = 4;
-        private int lodMaxCellSize = 16;
+        private int lodMaxChunkDistance = 128;
+        private int lodNearBandChunks = 8;
+        private int lodMidBandChunks = 24;
+        private int lodConfigVersion = 1;
         private boolean lodVerticalWalls = true;
-        private boolean lodBlockTextures = true;
         private boolean lodFogBlend = true;
         private boolean lodLoadWorldCache = true;
         private int lodWorkerThreads = 0;

@@ -64,9 +64,10 @@ public final class F3StatusOverlay {
                 + " start=RD edge"
                 + " far=" + OptimizeConfig.lodMaxChunkDistance
                 + " (drawn " + LodTerrainRenderer.activeRadiusChunks + ")"
-                + " cells=" + OptimizeConfig.lodNearCellSize + "-" + OptimizeConfig.lodMaxCellSize
+                + " bands=" + OptimizeConfig.lodNearBandChunks + "/" + OptimizeConfig.lodMidBandChunks
+                + " res=3/4-1/2-1/8"
                 + " walls=" + onOff(OptimizeConfig.lodVerticalWalls)
-                + " tex=" + onOff(OptimizeConfig.lodBlockTextures)
+                + " flat=on"
                 + " fog=" + onOff(OptimizeConfig.lodFogBlend),
             "LoD mesh: regions=" + LodTerrainRenderer.lastRenderedRegions
                 + " quads=" + LodTerrainRenderer.lastRenderedQuads
