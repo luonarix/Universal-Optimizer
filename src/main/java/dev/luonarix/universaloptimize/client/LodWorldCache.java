@@ -109,6 +109,10 @@ final class LodWorldCache {
         return absent.size();
     }
 
+    boolean isAbsent(long key) {
+        return absent.contains(key);
+    }
+
     void close() {
         running = false;
         requests.clear();
